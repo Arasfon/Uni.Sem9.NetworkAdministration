@@ -6,6 +6,7 @@ infra/*.tfstate.*
 infra/*.tfvars
 !infra/*.tfvars.example
 infra/crash.log
+infra/.lab_id_ed25519
 
 # Ansible
 ansible/inventory.ini
