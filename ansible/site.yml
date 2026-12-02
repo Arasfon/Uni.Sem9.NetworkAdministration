@@ -1,0 +1,14 @@
+---
+- name: Configure server-A monitoring stack
+  hosts: server_a
+  become: true
+  roles:
+    - role: nginx
+    - role: exporters
+    - role: monitoring
+
+- name: Configure client-B traffic simulator
+  hosts: client_b
+  become: true
+  roles:
+    - role: traffic_client

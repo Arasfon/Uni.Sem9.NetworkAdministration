@@ -1,0 +1,4 @@
+---
+- name: Placeholder task for nginx role
+  ansible.builtin.debug:
+    msg: "NGINX role skeleton ready (stub_status port: {{ nginx_stub_status_port }})"

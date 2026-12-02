@@ -1,0 +1,4 @@
+---
+monitoring_prometheus_port: 9090
+monitoring_prometheus_scrape_interval: 5s
+monitoring_grafana_port: 3000

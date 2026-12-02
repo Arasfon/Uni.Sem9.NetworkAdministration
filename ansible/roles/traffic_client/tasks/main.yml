@@ -1,0 +1,4 @@
+---
+- name: Placeholder task for traffic_client role
+  ansible.builtin.debug:
+    msg: "Traffic client role skeleton ready (target: {{ traffic_client_target_host }})"

@@ -1,0 +1,4 @@
+---
+- name: Placeholder task for monitoring role
+  ansible.builtin.debug:
+    msg: "Monitoring role ready (Prom :{{ monitoring_prometheus_port }}, Graf :{{ monitoring_grafana_port }})"
