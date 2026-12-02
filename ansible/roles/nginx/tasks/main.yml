@@ -1,4 +1,114 @@
 ---
-- name: Placeholder task for nginx role
-  ansible.builtin.debug:
-    msg: "NGINX role skeleton ready (stub_status port: {{ nginx_stub_status_port }})"
+- name: Install apt repository prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - python3
+      - python3-debian
+    state: present
+    update_cache: true
+
+- name: Configure official nginx.org apt repository
+  ansible.builtin.deb822_repository:
+    name: nginx
+    types: [deb]
+    uris: "https://nginx.org/packages/debian"
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: [nginx]
+    signed_by: "https://nginx.org/keys/nginx_signing.key"
+    state: present
+
+- name: Pin nginx.org packages above Debian default repository
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/99nginx
+    mode: "0644"
+    content: |
+      Package: *
+      Pin: origin nginx.org
+      Pin: release o=nginx
+      Pin-Priority: 900
+
+- name: Install nginx from nginx.org
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Remove default nginx.org site config
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d/default.conf
+    state: absent
+  notify: Reload nginx
+
+- name: Deploy main nginx.conf
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Deploy stub_status server block
+  ansible.builtin.template:
+    src: basic_status.conf.j2
+    dest: /etc/nginx/conf.d/basic_status.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Deploy lab virtual hosts configuration
+  ansible.builtin.template:
+    src: vhosts.conf.j2
+    dest: /etc/nginx/conf.d/vhosts.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Validate nginx configuration syntax
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false
+
+- name: Ensure lab backend directory exists
+  ansible.builtin.file:
+    path: "{{ nginx_backend_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy lab Python HTTP backend script
+  ansible.builtin.copy:
+    src: lab-backend.py
+    dest: "{{ nginx_backend_dir }}/server.py"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart lab-backend
+
+- name: Deploy lab-backend systemd unit
+  ansible.builtin.template:
+    src: lab-backend.service.j2
+    dest: /etc/systemd/system/lab-backend.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart lab-backend
+
+- name: Ensure lab-backend service is enabled and running
+  ansible.builtin.systemd_service:
+    name: lab-backend
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Ensure nginx service is enabled and running
+  ansible.builtin.systemd_service:
+    name: nginx
+    enabled: true
+    state: started

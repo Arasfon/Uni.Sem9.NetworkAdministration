@@ -1,0 +1,74 @@
+{% for vhost in nginx_vhosts %}
+server {
+    listen 80{% if loop.first %} default_server{% endif %};
+    server_name {{ vhost }};
+
+    set $route "unknown";
+
+    location = / {
+        set $route "/";
+        default_type text/plain;
+        return 200 "ok from {{ vhost }}\n";
+    }
+
+    location = /health {
+        set $route "/health";
+        default_type application/json;
+        return 200 '{"status":"ok","host":"{{ vhost }}"}\n';
+    }
+
+    location /api {
+        set $route "/api";
+        default_type application/json;
+        if ($request_method !~ ^(GET|POST)$) {
+            return 405 '{"error":"method_not_allowed"}\n';
+        }
+        if ($arg_bad = "1") {
+            return 400 '{"error":"bad_request"}\n';
+        }
+        return 200 '{"service":"{{ vhost }}","endpoint":"/api","status":"ok"}\n';
+    }
+
+    location = /login {
+        set $route "/login";
+        default_type application/json;
+        if ($http_authorization != "Bearer valid-token") {
+            return 401 '{"error":"unauthorized"}\n';
+        }
+        return 200 '{"status":"authenticated"}\n';
+    }
+
+    location /admin {
+        set $route "/admin";
+        default_type application/json;
+        return 403 '{"error":"forbidden"}\n';
+    }
+
+    location = /missing {
+        set $route "/missing";
+        default_type application/json;
+        return 404 '{"error":"not_found"}\n';
+    }
+
+    location = /fault {
+        set $route "/fault";
+        proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/fault;
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $http_x_request_id;
+    }
+
+    location = /slow {
+        set $route "/slow";
+        proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/slow;
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $http_x_request_id;
+    }
+
+    location / {
+        set $route "unknown";
+        default_type application/json;
+        return 404 '{"error":"unknown_route"}\n';
+    }
+}
+
+{% endfor %}
