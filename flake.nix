@@ -15,7 +15,11 @@
         default = pkgs.mkShell {
           name = "uni-sem9-network-admin";
           packages = with pkgs; [
-            opentofu
+            (opentofu.withPlugins (p: [
+              p.dmacvicar_libvirt
+              p.hashicorp_local
+              p.hashicorp_tls
+            ]))
             ansible
             ansible-lint
             yamllint
@@ -26,6 +30,7 @@
             jq
             gnumake
             curl
+            cdrkit
           ];
 
           shellHook = ''
