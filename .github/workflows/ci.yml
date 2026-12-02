@@ -81,7 +81,7 @@ jobs:
         run: make dashboards-check
 
   infra:
-    name: OpenTofu formatting
+    name: OpenTofu formatting & validation
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -92,3 +92,8 @@ jobs:
 
       - name: Check OpenTofu formatting
         run: tofu -chdir=infra fmt -check
+
+      - name: Validate OpenTofu configuration
+        run: |
+          tofu -chdir=infra init -backend=false -input=false
+          tofu -chdir=infra validate
