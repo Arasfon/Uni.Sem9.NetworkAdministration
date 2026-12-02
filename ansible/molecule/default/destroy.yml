@@ -1,0 +1,11 @@
+---
+- name: Destroy Molecule Docker systemd container
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove server-a container
+      community.docker.docker_container:
+        name: server-a
+        state: absent
+        force_kill: true

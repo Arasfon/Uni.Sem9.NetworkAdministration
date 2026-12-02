@@ -1,0 +1,15 @@
+[Unit]
+Description=Lab Python HTTP test backend for NGINX /fault and /slow routes
+After=network.target
+
+[Service]
+Type=simple
+User={{ nginx_user }}
+Group={{ nginx_group }}
+Environment=LAB_BACKEND_PORT={{ nginx_backend_port }}
+ExecStart=/usr/bin/python3 {{ nginx_backend_dir }}/server.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+user {{ nginx_user }};
+worker_processes auto;
+error_log /var/log/nginx/error.log notice;
+pid /run/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    # Structured log format consumed by prometheus-nginxlog-exporter.
+    # Normalized $route avoids high-cardinality Prometheus label explosion.
+    log_format lab_metrics '$remote_addr - $host "$route" "$request_method $request_uri $server_protocol" '
+                           '$status $body_bytes_sent $request_time "$http_x_request_id" "$http_user_agent"';
+
+    access_log /var/log/nginx/access.log lab_metrics;
+
+    sendfile on;
+    keepalive_timeout 65;
+
+    include /etc/nginx/conf.d/*.conf;
+}

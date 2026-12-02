@@ -1,0 +1,39 @@
+---
+driver:
+  name: default
+  options:
+    managed: false
+platforms:
+  - name: server-a
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+  inventory:
+    hosts:
+      all:
+        hosts:
+          server-a:
+            ansible_connection: community.docker.docker
+            ansible_user: root
+    host_vars:
+      localhost:
+        ansible_python_interpreter: >-
+          {{ lookup('env', 'MOLECULE_LOCAL_PYTHON')
+             | default(ansible_playbook_python, true) }}
+  playbooks:
+    create: create.yml
+    destroy: destroy.yml
+    converge: converge.yml
+    verify: verify.yml
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy

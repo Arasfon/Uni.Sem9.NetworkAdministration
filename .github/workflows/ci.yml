@@ -40,7 +40,7 @@ jobs:
           done
 
   ansible:
-    name: Ansible (yamllint, ansible-lint)
+    name: Ansible (yamllint, ansible-lint, molecule)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -49,10 +49,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
+          python-version: "3.14"
 
-      - name: Install linters
-        run: pip install --no-cache-dir yamllint ansible-lint
+      - name: Install linters and Molecule
+        run: |
+          pip install --no-cache-dir yamllint ansible-lint molecule docker
+          ansible-galaxy collection install community.docker
 
       - name: Run yamllint
         run: yamllint ansible .github
@@ -61,6 +63,10 @@ jobs:
         env:
           ANSIBLE_CONFIG: ansible/ansible.cfg
         run: ansible-lint ansible/site.yml
+
+      - name: Run Molecule tests in Docker
+        working-directory: ansible
+        run: molecule test
 
   dashboards:
     name: Dashboards (Jsonnet compile & validate)

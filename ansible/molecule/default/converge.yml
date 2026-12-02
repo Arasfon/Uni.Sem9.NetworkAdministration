@@ -1,0 +1,7 @@
+---
+- name: Converge server-A roles
+  hosts: all
+  become: true
+  roles:
+    - role: nginx
+    - role: exporters
