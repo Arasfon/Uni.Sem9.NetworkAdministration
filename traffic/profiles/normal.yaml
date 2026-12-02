@@ -1,0 +1,19 @@
+name: normal
+description: Baseline healthy traffic smoke profile
+target:
+  base_url: http://192.168.150.10
+  allowed_hosts:
+    - app.lab
+    - api.lab
+  allowlist:
+    - 192.168.150.10
+    - 127.0.0.1
+limits:
+  max_rps: 20
+  max_concurrency: 10
+  max_duration_seconds: 120
+phases:
+  - name: baseline
+    scenario: normal
+    duration_seconds: 30
+    rps: 2

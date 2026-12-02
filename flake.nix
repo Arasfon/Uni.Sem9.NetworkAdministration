@@ -1,0 +1,38 @@
+{
+  description = "Uni.Sem9.NetworkAdministration devShell";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  };
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          name = "uni-sem9-network-admin";
+          packages = with pkgs; [
+            opentofu
+            ansible
+            ansible-lint
+            yamllint
+            uv
+            python315
+            go-jsonnet
+            ruff
+            jq
+            gnumake
+            curl
+          ];
+
+          shellHook = ''
+            export UV_PYTHON="${pkgs.python315}/bin/python3"
+            export UV_PYTHON_DOWNLOADS=never
+          '';
+        };
+      });
+    };
+}

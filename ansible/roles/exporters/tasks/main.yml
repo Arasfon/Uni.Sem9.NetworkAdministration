@@ -1,0 +1,4 @@
+---
+- name: Placeholder task for exporters role
+  ansible.builtin.debug:
+    msg: "Exporters role skeleton ready (user: {{ exporters_user }})"

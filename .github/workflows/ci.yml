@@ -1,0 +1,94 @@
+---
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  traffic:
+    name: Traffic simulator (lint, pytest, profiles)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: traffic
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "traffic/uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run ruff
+        run: uv run ruff check src tests
+
+      - name: Run pytest
+        run: uv run pytest
+
+      - name: Validate YAML profiles
+        run: |
+          for p in profiles/*.yaml; do
+            uv run traffic-simulator validate "$p"
+          done
+
+  ansible:
+    name: Ansible (yamllint, ansible-lint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+
+      - name: Install linters
+        run: pip install --no-cache-dir yamllint ansible-lint
+
+      - name: Run yamllint
+        run: yamllint ansible .github
+
+      - name: Run ansible-lint
+        env:
+          ANSIBLE_CONFIG: ansible/ansible.cfg
+        run: ansible-lint ansible/site.yml
+
+  dashboards:
+    name: Dashboards (Jsonnet compile & validate)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Install go-jsonnet
+        run: go install github.com/google/go-jsonnet/cmd/jsonnet@v0.22.0
+
+      - name: Compile and validate dashboards
+        run: make dashboards-check
+
+  infra:
+    name: OpenTofu formatting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@v1
+
+      - name: Check OpenTofu formatting
+        run: tofu -chdir=infra fmt -check

@@ -1,0 +1,6 @@
+---
+nginx_stub_status_port: 7443
+nginx_backend_port: 8080
+nginx_vhosts:
+  - app.lab
+  - api.lab
