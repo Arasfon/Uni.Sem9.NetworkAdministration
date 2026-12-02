@@ -4,10 +4,28 @@ variable "libvirt_uri" {
   default     = "qemu:///system"
 }
 
+variable "storage_pool" {
+  description = "Existing libvirt storage pool name for VM volumes"
+  type        = string
+  default     = "default"
+}
+
+variable "network_name" {
+  description = "Libvirt NAT network name for the lab"
+  type        = string
+  default     = "lab-nginx-net"
+}
+
 variable "network_cidr" {
   description = "Isolated lab NAT network CIDR"
   type        = string
   default     = "192.168.150.0/24"
+}
+
+variable "network_gateway" {
+  description = "Gateway IP address for the lab NAT network"
+  type        = string
+  default     = "192.168.150.1"
 }
 
 variable "server_a_ip" {
@@ -22,10 +40,16 @@ variable "client_b_ip" {
   default     = "192.168.150.11"
 }
 
-variable "ssh_public_key_path" {
-  description = "Path to SSH public key injected via cloud-init"
+variable "vm_user" {
+  description = "Default SSH/Ansible user provisioned via cloud-init"
   type        = string
-  default     = "~/.ssh/id_ed25519.pub"
+  default     = "debian"
+}
+
+variable "ssh_public_key_path" {
+  description = "Optional path to an SSH public key; if empty, auto-detects ~/.ssh/id_ed25519.pub or ~/.ssh/id_rsa.pub, or generates an ephemeral lab key"
+  type        = string
+  default     = ""
 }
 
 variable "debian_image_url" {

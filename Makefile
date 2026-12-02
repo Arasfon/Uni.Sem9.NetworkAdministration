@@ -30,6 +30,8 @@ lint: ## Run linters across traffic, ansible, and infra
 	yamllint ansible .github
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/site.yml
 	tofu -chdir=infra fmt -check
+	tofu -chdir=infra init -backend=false -input=false >/dev/null
+	tofu -chdir=infra validate
 
 test: ## Run traffic simulator unit tests and profile validation
 	cd traffic && uv run pytest
