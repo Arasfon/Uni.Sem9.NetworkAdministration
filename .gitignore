@@ -1,0 +1,39 @@
+# OpenTofu / Terraform
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfvars
+!infra/*.tfvars.example
+infra/crash.log
+
+# Ansible
+ansible/inventory.ini
+ansible/*.retry
+.ansible/
+
+# Python / uv
+traffic/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Generated dashboards
+dashboards/generated/
+
+# Runtime logs & artifacts
+*.jsonl
+*.log
+
+# Nix
+result
+result-*
+
+# OS / Editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
