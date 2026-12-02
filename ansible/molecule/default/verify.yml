@@ -1,0 +1,82 @@
+---
+- name: Verify server-A nginx and backend state
+  hosts: all
+  become: true
+  tasks:
+    - name: Validate nginx config syntax
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Gather systemd service facts
+      ansible.builtin.service_facts:
+
+    - name: Assert nginx and lab-backend services are running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['nginx.service'].state == 'running'
+          - ansible_facts.services['lab-backend.service'].state == 'running'
+
+    - name: Check nginx worker process runs as nginx:nginx
+      ansible.builtin.command:
+        cmd: ps -eo user=,group=,comm=
+      register: ps_output
+      changed_when: false
+
+    - name: Assert nginx worker UID/GID is nginx:nginx
+      ansible.builtin.assert:
+        that:
+          - ps_output.stdout is regex('nginx\s+nginx\s+nginx')
+
+    - name: Check stub_status endpoint on 127.0.0.1:7443
+      ansible.builtin.uri:
+        url: http://127.0.0.1:7443/stub_status
+        return_content: true
+      register: stub_status
+
+    - name: Assert stub_status reports active connections
+      ansible.builtin.assert:
+        that:
+          - "'Active connections:' in stub_status.content"
+
+    - name: Check healthy route on app.lab (/health -> 200)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/health
+        headers:
+          Host: app.lab
+        status_code: 200
+
+    - name: Check auth failure route on api.lab (/login -> 401)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/login
+        headers:
+          Host: api.lab
+        status_code: 401
+
+    - name: Check forbidden route (/admin -> 403)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/admin
+        headers:
+          Host: app.lab
+        status_code: 403
+
+    - name: Check missing route (/missing -> 404)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/missing
+        headers:
+          Host: app.lab
+        status_code: 404
+
+    - name: Check simulated backend failure (/fault -> 500/502/503)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/fault
+        headers:
+          Host: api.lab
+        status_code: [500, 502, 503]
+
+    - name: Check simulated slow backend (/slow -> 200)
+      ansible.builtin.uri:
+        url: http://127.0.0.1/slow?delay=0.1
+        headers:
+          Host: api.lab
+        status_code: 200

@@ -1,4 +1,4 @@
-.PHONY: help up deploy down lint test dashboards dashboards-check
+.PHONY: help up deploy down lint test molecule dashboards dashboards-check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -36,3 +36,6 @@ lint: ## Run linters across traffic, ansible, and infra
 test: ## Run traffic simulator unit tests and profile validation
 	cd traffic && uv run pytest
 	cd traffic && for p in profiles/*.yaml; do uv run traffic-simulator validate "$$p"; done
+
+molecule: ## Run Molecule Docker tests for Ansible roles
+	cd ansible && molecule test

@@ -1,0 +1,35 @@
+---
+- name: Create Molecule Docker systemd container
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Build Debian 13 systemd test image
+      ansible.builtin.command:
+        cmd: docker build -t lab-debian13-systemd:local {{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}
+      changed_when: false
+
+    - name: Start server-a systemd container
+      community.docker.docker_container:
+        name: server-a
+        image: lab-debian13-systemd:local
+        state: started
+        recreate: true
+        privileged: true
+        cgroupns_mode: host
+        command: /lib/systemd/systemd
+        volumes:
+          - /sys/fs/cgroup:/sys/fs/cgroup:rw
+        tmpfs:
+          - /run
+          - /tmp
+
+    - name: Wait for systemd to initialize inside server-a
+      ansible.builtin.command:
+        cmd: docker exec server-a systemctl is-system-running
+      register: systemd_state
+      until: systemd_state.stdout in ['running', 'degraded']
+      retries: 20
+      delay: 1
+      changed_when: false
+      failed_when: false
