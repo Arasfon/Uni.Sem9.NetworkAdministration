@@ -9,6 +9,7 @@ from pathlib import Path
 
 from traffic_sim.config import load_profile
 from traffic_sim.engine import run_profile, validate_profile_scenarios
+from traffic_sim.events import format_summary
 from traffic_sim.registry import list_scenarios
 
 
@@ -51,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         events = asyncio.run(
             run_profile(profile, dry_run=args.dry_run, jsonl_path=args.jsonl)
         )
-        print(f"Completed {len(events)} event(s) for profile {profile.name!r}")
+        print(format_summary(events))
         return 0
 
     return 1
