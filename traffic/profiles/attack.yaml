@@ -1,0 +1,23 @@
+name: attack
+description: Focused security anomaly profile (auth failures + path scanner bursts)
+target:
+  base_url: http://192.168.150.10
+  allowed_hosts:
+    - app.lab
+    - api.lab
+  allowlist:
+    - 192.168.150.10
+    - 127.0.0.1
+limits:
+  max_rps: 25
+  max_concurrency: 15
+  max_duration_seconds: 120
+phases:
+  - name: auth-probe
+    scenario: auth-failure
+    duration_seconds: 20
+    rps: 5
+  - name: scanner-burst
+    scenario: scanner-attack
+    duration_seconds: 30
+    rps: 15
