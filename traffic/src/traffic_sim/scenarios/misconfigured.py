@@ -1,7 +1,5 @@
 """Misconfigured client scenario triggering 400/404/405 responses."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

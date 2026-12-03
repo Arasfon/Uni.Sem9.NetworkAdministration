@@ -1,7 +1,5 @@
 """Async engine, mocked HTTP transport, JSONL logging, and CLI tests."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 from pathlib import Path

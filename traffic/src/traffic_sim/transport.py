@@ -1,7 +1,5 @@
 """Async HTTP transport wrapper backed by httpx."""
 
-from __future__ import annotations
-
 import time
 import uuid
 

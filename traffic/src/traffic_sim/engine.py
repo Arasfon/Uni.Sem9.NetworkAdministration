@@ -1,7 +1,5 @@
 """Async execution engine for running traffic profile phases."""
 
-from __future__ import annotations
-
 import asyncio
 import random
 import signal

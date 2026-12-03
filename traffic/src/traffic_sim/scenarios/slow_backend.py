@@ -1,7 +1,5 @@
 """Simulated slow upstream backend scenario (latency spike)."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

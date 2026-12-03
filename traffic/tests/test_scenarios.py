@@ -1,7 +1,5 @@
 """Unit tests for all registered traffic scenarios."""
 
-from __future__ import annotations
-
 import pytest
 
 from traffic_sim.registry import list_scenarios

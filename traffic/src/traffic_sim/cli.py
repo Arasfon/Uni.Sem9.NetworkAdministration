@@ -1,7 +1,5 @@
 """Command-line interface for traffic-simulator."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import sys

@@ -1,7 +1,5 @@
 """Simulated upstream backend failure scenario (500/502/503)."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

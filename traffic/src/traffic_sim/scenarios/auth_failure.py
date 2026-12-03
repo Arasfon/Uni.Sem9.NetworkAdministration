@@ -1,7 +1,5 @@
 """Authentication and authorization failure scenario (401/403)."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

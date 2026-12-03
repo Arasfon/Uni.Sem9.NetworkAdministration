@@ -1,7 +1,5 @@
 """Baseline healthy traffic scenario across app.lab and api.lab."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

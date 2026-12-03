@@ -1,7 +1,5 @@
 """Automated vulnerability/path scanner attack scenario (403/404 bursts)."""
 
-from __future__ import annotations
-
 from traffic_sim.registry import PlannedRequest, register_scenario
 
 

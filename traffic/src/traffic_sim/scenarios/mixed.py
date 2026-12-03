@@ -1,7 +1,5 @@
 """Default weighted mixed scenario blending normal traffic with anomalies."""
 
-from __future__ import annotations
-
 import random
 
 from traffic_sim.registry import PlannedRequest, get_scenario, register_scenario

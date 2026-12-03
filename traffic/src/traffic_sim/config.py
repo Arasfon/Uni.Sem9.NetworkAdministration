@@ -1,7 +1,5 @@
 """YAML profile schema and hard safety limits."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from urllib.parse import urlparse
 
