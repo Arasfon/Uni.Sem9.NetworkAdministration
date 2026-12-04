@@ -37,5 +37,5 @@ test: ## Run traffic simulator unit tests and profile validation
 	cd traffic && uv run pytest
 	cd traffic && for p in profiles/*.yaml; do uv run traffic-simulator validate "$$p"; done
 
-molecule: ## Run Molecule Docker tests for Ansible roles
+molecule: dashboards ## Run Molecule Docker tests for Ansible roles
 	cd ansible && molecule test

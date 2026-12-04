@@ -1,5 +1,5 @@
 ---
-- name: Verify server-A nginx and backend state
+- name: Verify server-A and client-B stack state
   hosts: all
   become: true
   tasks:
@@ -8,14 +8,21 @@
         cmd: nginx -t
       changed_when: false
 
+    - name: Validate Prometheus config syntax
+      ansible.builtin.command:
+        cmd: promtool check config /etc/prometheus/prometheus.yml
+      changed_when: false
+
     - name: Gather systemd service facts
       ansible.builtin.service_facts:
 
-    - name: Assert nginx and lab-backend services are running
+    - name: Assert core services are running
       ansible.builtin.assert:
         that:
           - ansible_facts.services['nginx.service'].state == 'running'
           - ansible_facts.services['lab-backend.service'].state == 'running'
+          - ansible_facts.services['prometheus.service'].state == 'running'
+          - ansible_facts.services['grafana-server.service'].state == 'running'
 
     - name: Check nginx worker process runs as nginx:nginx
       ansible.builtin.command:
@@ -80,3 +87,71 @@
         headers:
           Host: api.lab
         status_code: 200
+
+    - name: Wait for Prometheus readiness endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/-/ready
+        status_code: 200
+      register: prom_ready
+      retries: 15
+      delay: 1
+      until: prom_ready.status == 200
+
+    - name: Check Prometheus configured scrape targets
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/targets
+        return_content: true
+      register: prom_targets
+
+    - name: Assert Prometheus targets include nginx and nginx-log jobs
+      ansible.builtin.assert:
+        that:
+          - "'\"job\":\"nginx\"' in prom_targets.content"
+          - "'\"job\":\"nginx-log\"' in prom_targets.content"
+
+    - name: Wait for Grafana health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/health
+        status_code: 200
+      register: grafana_health
+      retries: 20
+      delay: 1
+      until: grafana_health.status == 200
+
+    - name: Check Grafana provisioned Prometheus datasource
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/datasources
+        user: admin
+        password: admin
+        force_basic_auth: true
+        return_content: true
+      register: grafana_ds
+
+    - name: Assert Prometheus datasource is provisioned
+      ansible.builtin.assert:
+        that:
+          - "'\"uid\":\"prometheus\"' in grafana_ds.content"
+
+    - name: Check Grafana provisioned dashboards
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/search?type=dash-db
+        user: admin
+        password: admin
+        force_basic_auth: true
+        return_content: true
+      register: grafana_dashboards
+      retries: 10
+      delay: 1
+      until: "'nginx-overview' in grafana_dashboards.content"
+
+    - name: Assert all 3 dashboards are provisioned in Grafana
+      ansible.builtin.assert:
+        that:
+          - "'nginx-overview' in grafana_dashboards.content"
+          - "'nginx-diagnostics' in grafana_dashboards.content"
+          - "'nginx-security' in grafana_dashboards.content"
+
+    - name: Verify traffic-simulator CLI validates demo_full profile
+      ansible.builtin.command:
+        cmd: /usr/local/bin/traffic-simulator validate /opt/traffic-simulator/profiles/demo_full.yaml
+      changed_when: false

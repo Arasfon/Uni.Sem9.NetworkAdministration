@@ -1,4 +1,11 @@
 ---
 monitoring_prometheus_port: 9090
 monitoring_prometheus_scrape_interval: 5s
+monitoring_nginx_exporter_target: 127.0.0.1:9113
+monitoring_nginxlog_exporter_target: 127.0.0.1:4040
+
 monitoring_grafana_port: 3000
+monitoring_grafana_version: "13.3.2"
+monitoring_grafana_deb_url: "https://dl.grafana.com/oss/release/grafana_{{ monitoring_grafana_version }}_amd64.deb"
+monitoring_grafana_dashboards_dir: /var/lib/grafana/dashboards
+monitoring_dashboards_src_dir: "{{ playbook_dir }}/../dashboards/generated"

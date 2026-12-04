@@ -1,7 +1,12 @@
 ---
-- name: Converge server-A roles
+- name: Converge server-A and client-B roles
   hosts: all
   become: true
+  vars:
+    monitoring_dashboards_src_dir: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/../dashboards/generated"
+    traffic_client_src_dir: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/../traffic"
   roles:
     - role: nginx
     - role: exporters
+    - role: monitoring
+    - role: traffic_client
