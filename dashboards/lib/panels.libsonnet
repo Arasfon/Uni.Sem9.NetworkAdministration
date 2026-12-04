@@ -1,11 +1,11 @@
-// Thin Grafana dashboard helper library for Jsonnet.
+// Reusable Grafana dashboard helper library for Jsonnet.
 {
   datasource:: {
     type: 'prometheus',
     uid: 'prometheus',
   },
 
-  dashboard(uid, title, tags=[], panels=[]):: {
+  dashboard(uid, title, tags=[], panels=[], templating=[]):: {
     uid: uid,
     title: title,
     tags: tags,
@@ -14,10 +14,29 @@
     editable: true,
     refresh: '5s',
     time: { from: 'now-15m', to: 'now' },
+    templating: { list: templating },
     panels: panels,
   },
 
-  statPanel(id, title, expr, gridPos, unit='short'):: {
+  queryVar(name, label, query):: {
+    name: name,
+    label: label,
+    type: 'query',
+    datasource: $.datasource,
+    query: query,
+    refresh: 2,
+    includeAll: true,
+    multi: true,
+    current: { text: 'All', value: '$__all' },
+  },
+
+  target(refId, expr, legendFormat=''):: {
+    refId: refId,
+    expr: expr,
+    legendFormat: legendFormat,
+  },
+
+  statPanel(id, title, expr, gridPos, unit='short', thresholds=null):: {
     id: id,
     type: 'stat',
     title: title,
@@ -33,33 +52,42 @@
     fieldConfig: {
       defaults: {
         unit: unit,
+        [if thresholds != null then 'thresholds']: thresholds,
       },
       overrides: [],
     },
   },
 
-  timeseriesPanel(id, title, expr, legendFormat, gridPos, unit='reqps'):: {
+  timeseriesPanel(id, title, expr, legendFormat, gridPos, unit='reqps')::
+    $.multiTimeseriesPanel(
+      id=id,
+      title=title,
+      targets=[$.target('A', expr, legendFormat)],
+      gridPos=gridPos,
+      unit=unit,
+    ),
+
+  multiTimeseriesPanel(id, title, targets, gridPos, unit='reqps'):: {
     id: id,
     type: 'timeseries',
     title: title,
     datasource: $.datasource,
     gridPos: gridPos,
-    targets: [
-      {
-        refId: 'A',
-        expr: expr,
-        legendFormat: legendFormat,
-      },
-    ],
+    targets: targets,
     fieldConfig: {
       defaults: {
         unit: unit,
+        custom: {
+          drawStyle: 'line',
+          lineWidth: 2,
+          fillOpacity: 12,
+        },
       },
       overrides: [],
     },
   },
 
-  tablePanel(id, title, expr, gridPos):: {
+  tablePanel(id, title, expr, gridPos, sortDesc=true):: {
     id: id,
     type: 'table',
     title: title,
@@ -71,6 +99,20 @@
         expr: expr,
         format: 'table',
         instant: true,
+      },
+    ],
+    transformations: [
+      {
+        id: 'organize',
+        options: {
+          excludeByName: { Time: true },
+        },
+      },
+      {
+        id: 'sortBy',
+        options: {
+          sort: [{ field: 'Value', desc: sortDesc }],
+        },
       },
     ],
   },
