@@ -1,7 +1,5 @@
 """Async HTTP transport wrapper backed by httpx."""
 
-from __future__ import annotations
-
 import time
 import uuid
 
@@ -12,9 +10,14 @@ from traffic_sim.registry import PlannedRequest
 
 
 class HttpTransport:
-    def __init__(self, base_url: str, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float = 10.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
-        self._client = httpx.AsyncClient(timeout=timeout_seconds)
+        self._client = httpx.AsyncClient(timeout=timeout_seconds, transport=transport)
 
     async def __aenter__(self) -> HttpTransport:
         return self
@@ -22,7 +25,13 @@ class HttpTransport:
     async def __aexit__(self, *args: object) -> None:
         await self._client.aclose()
 
-    async def send(self, scenario_name: str, planned: PlannedRequest) -> RequestEvent:
+    async def send(
+        self,
+        scenario_name: str,
+        planned: PlannedRequest,
+        *,
+        phase_name: str = "",
+    ) -> RequestEvent:
         request_id = str(uuid.uuid4())
         headers = {
             "Host": planned.virtual_host,
@@ -31,8 +40,14 @@ class HttpTransport:
         }
         url = f"{self._base_url}{planned.location}"
         start = time.perf_counter()
-        response = await self._client.request(planned.method, url, headers=headers)
-        duration_ms = (time.perf_counter() - start) * 1000.0
+        actual_status: int | None = None
+        error: str | None = None
+        try:
+            response = await self._client.request(planned.method, url, headers=headers)
+            actual_status = response.status_code
+        except httpx.HTTPError as exc:
+            error = f"{type(exc).__name__}: {exc}"
+        duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
         return RequestEvent(
             request_id=request_id,
             scenario=scenario_name,
@@ -41,6 +56,8 @@ class HttpTransport:
             location=planned.location,
             method=planned.method,
             expected_status=planned.expected_status,
-            actual_status=response.status_code,
-            duration_ms=round(duration_ms, 2),
+            actual_status=actual_status,
+            duration_ms=duration_ms,
+            phase=phase_name,
+            error=error,
         )

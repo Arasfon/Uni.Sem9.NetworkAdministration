@@ -1,0 +1,46 @@
+name: demo_full
+description: Full lab demonstration (baseline -> 4xx -> attack -> 5xx -> latency -> recovery)
+target:
+  base_url: http://192.168.150.10
+  allowed_hosts:
+    - app.lab
+    - api.lab
+  allowlist:
+    - 192.168.150.10
+    - 127.0.0.1
+limits:
+  max_rps: 30
+  max_concurrency: 20
+  max_duration_seconds: 300
+phases:
+  - name: baseline
+    scenario: normal
+    duration_seconds: 30
+    rps: 4
+  - name: client-errors
+    scenario: mixed
+    duration_seconds: 25
+    rps: 5
+    weights:
+      normal: 0.5
+      misconfigured: 0.25
+      auth-failure: 0.25
+  - name: scanner-attack
+    scenario: scanner-attack
+    duration_seconds: 25
+    rps: 15
+  - name: backend-outage
+    scenario: backend-failure
+    duration_seconds: 20
+    rps: 6
+  - name: latency-spike
+    scenario: slow-backend
+    duration_seconds: 20
+    rps: 3
+  - name: recovery
+    scenario: mixed
+    duration_seconds: 30
+    rps: 4
+    weights:
+      normal: 0.9
+      misconfigured: 0.1

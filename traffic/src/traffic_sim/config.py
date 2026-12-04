@@ -1,7 +1,5 @@
 """YAML profile schema and hard safety limits."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -42,8 +40,26 @@ class LimitsConfig(BaseModel):
 class PhaseConfig(BaseModel):
     name: str = Field(..., min_length=1)
     scenario: str = Field(..., min_length=1)
-    duration_seconds: int = Field(..., ge=1, le=HARD_MAX_DURATION_SECONDS)
+    duration_seconds: float = Field(..., gt=0, le=HARD_MAX_DURATION_SECONDS)
     rps: float = Field(default=2.0, gt=0, le=HARD_MAX_RPS)
+    weights: dict[str, float] | None = Field(
+        default=None,
+        description="Optional scenario weights when scenario is 'mixed'",
+    )
+
+    @field_validator("weights")
+    @classmethod
+    def validate_weights(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+        if value is None:
+            return None
+        if not value:
+            raise ValueError("weights mapping must not be empty")
+        for scenario_name, weight in value.items():
+            if scenario_name == "mixed":
+                raise ValueError("mixed scenario cannot reference itself in weights")
+            if weight <= 0:
+                raise ValueError(f"Weight for {scenario_name!r} must be > 0, got {weight}")
+        return value
 
 
 class ProfileConfig(BaseModel):
