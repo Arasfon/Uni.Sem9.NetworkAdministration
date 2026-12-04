@@ -1,4 +1,68 @@
 ---
-- name: Placeholder task for traffic_client role
-  ansible.builtin.debug:
-    msg: "Traffic client role skeleton ready (target: {{ traffic_client_target_host }})"
+- name: Install traffic_client prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - tar
+    state: present
+    update_cache: true
+
+- name: Download and install uv binary
+  ansible.builtin.unarchive:
+    src: "{{ traffic_client_uv_url }}"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+    include:
+      - uv-x86_64-unknown-linux-gnu/uv
+    creates: /usr/local/bin/uv
+
+- name: Ensure traffic-simulator install directory exists
+  ansible.builtin.file:
+    path: "{{ traffic_client_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy traffic-simulator project files
+  ansible.builtin.copy:
+    src: "{{ traffic_client_src_dir }}/{{ item }}"
+    dest: "{{ traffic_client_install_dir }}/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - pyproject.toml
+    - uv.lock
+    - src
+    - profiles
+
+- name: Sync traffic-simulator environment with uv
+  ansible.builtin.command:
+    cmd: /usr/local/bin/uv sync --frozen --no-editable
+    chdir: "{{ traffic_client_install_dir }}"
+  environment:
+    PYTHONDONTWRITEBYTECODE: "1"
+  register: traffic_client_uv_sync_result
+  changed_when: "'Installed' in traffic_client_uv_sync_result.stderr or 'Built' in traffic_client_uv_sync_result.stderr"
+
+- name: Install traffic-simulator wrapper command
+  ansible.builtin.copy:
+    dest: /usr/local/bin/traffic-simulator
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      export PYTHONDONTWRITEBYTECODE=1
+      exec /usr/local/bin/uv --project {{ traffic_client_install_dir }} run --no-sync traffic-simulator "$@"
+
+- name: Verify traffic-simulator CLI responds
+  ansible.builtin.command:
+    cmd: /usr/local/bin/traffic-simulator list
+  changed_when: false
