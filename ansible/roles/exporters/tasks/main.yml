@@ -1,4 +1,101 @@
 ---
-- name: Placeholder task for exporters role
-  ansible.builtin.debug:
-    msg: "Exporters role skeleton ready (user: {{ exporters_user }})"
+- name: Check if nginx prometheus exporter binary exists
+  ansible.builtin.stat:
+    path: /usr/local/bin/nginx-prometheus-exporter
+  register: exporters_nginx_exporter_binary
+
+- name: Download nginx prometheus exporter
+  ansible.builtin.get_url:
+    url: "{{ exporters_nginx_exporter_download_url }}"
+    dest: "/tmp/nginx-prometheus-exporter-{{ exporters_nginx_exporter_version }}.tar.gz"
+    mode: "0644"
+  when: not exporters_nginx_exporter_binary.stat.exists
+
+- name: Extract nginx prometheus exporter
+  ansible.builtin.unarchive:
+    src: "/tmp/nginx-prometheus-exporter-{{ exporters_nginx_exporter_version }}.tar.gz"
+    dest: /tmp
+    remote_src: true
+  when: not exporters_nginx_exporter_binary.stat.exists
+
+- name: Install nginx prometheus exporter binary
+  ansible.builtin.copy:
+    src: "/tmp/nginx-prometheus-exporter"
+    dest: /usr/local/bin/nginx-prometheus-exporter
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: not exporters_nginx_exporter_binary.stat.exists
+  notify: Restart nginx prometheus exporter
+
+- name: Install nginx prometheus exporter systemd unit
+  ansible.builtin.template:
+    src: nginx-prometheus-exporter.service.j2
+    dest: /etc/systemd/system/nginx-prometheus-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nginx prometheus exporter
+
+- name: Enable and start nginx prometheus exporter
+  ansible.builtin.systemd_service:
+    name: nginx-prometheus-exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Check if nginxlog exporter binary exists
+  ansible.builtin.stat:
+    path: /usr/local/bin/prometheus-nginxlog-exporter
+  register: exporters_nginxlog_exporter_binary
+
+- name: Download nginxlog exporter
+  ansible.builtin.get_url:
+    url: "{{ exporters_nginxlog_exporter_download_url }}"
+    dest: "/tmp/prometheus-nginxlog-exporter-{{ exporters_nginxlog_exporter_version }}.tar.gz"
+    mode: "0644"
+  when: not exporters_nginxlog_exporter_binary.stat.exists
+
+- name: Extract nginxlog exporter
+  ansible.builtin.unarchive:
+    src: "/tmp/prometheus-nginxlog-exporter-{{ exporters_nginxlog_exporter_version }}.tar.gz"
+    dest: /tmp
+    remote_src: true
+  when: not exporters_nginxlog_exporter_binary.stat.exists
+
+- name: Install nginxlog exporter binary
+  ansible.builtin.copy:
+    src: /tmp/prometheus-nginxlog-exporter
+    dest: /usr/local/bin/prometheus-nginxlog-exporter
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: not exporters_nginxlog_exporter_binary.stat.exists
+  notify: Restart nginxlog exporter
+
+- name: Install nginxlog exporter configuration
+  ansible.builtin.template:
+    src: prometheus-nginxlog-exporter.hcl.j2
+    dest: /etc/prometheus-nginxlog-exporter.hcl
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nginxlog exporter
+
+- name: Install nginxlog exporter systemd unit
+  ansible.builtin.template:
+    src: nginxlog-exporter.service.j2
+    dest: /etc/systemd/system/nginxlog-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nginxlog exporter
+
+- name: Enable and start nginxlog exporter
+  ansible.builtin.systemd_service:
+    name: nginxlog-exporter
+    enabled: true
+    state: started
+    daemon_reload: true

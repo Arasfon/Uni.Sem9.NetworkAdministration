@@ -23,6 +23,8 @@
           - ansible_facts.services['lab-backend.service'].state == 'running'
           - ansible_facts.services['prometheus.service'].state == 'running'
           - ansible_facts.services['grafana-server.service'].state == 'running'
+          - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
+          - ansible_facts.services['nginxlog-exporter.service'].state == 'running'
 
     - name: Check nginx worker process runs as nginx:nginx
       ansible.builtin.command:
@@ -35,6 +37,12 @@
         that:
           - ps_output.stdout is regex('nginx\s+nginx\s+nginx')
 
+    - name: Assert exporters run as nginx:nginx
+      ansible.builtin.assert:
+        that:
+          - ps_output.stdout is regex('nginx\s+nginx\s+nginx-prometheus')
+          - ps_output.stdout is regex('nginx\s+nginx\s+prometheus-nginxlog')
+
     - name: Check stub_status endpoint on 127.0.0.1:7443
       ansible.builtin.uri:
         url: http://127.0.0.1:7443/stub_status
@@ -46,12 +54,37 @@
         that:
           - "'Active connections:' in stub_status.content"
 
+    - name: Check nginx prometheus exporter metrics
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9113/metrics
+        return_content: true
+      register: nginx_exporter_metrics
+
+    - name: Assert nginx prometheus exporter reports nginx_up
+      ansible.builtin.assert:
+        that:
+          - "'nginx_up 1' in nginx_exporter_metrics.content"
+
     - name: Check healthy route on app.lab (/health -> 200)
       ansible.builtin.uri:
         url: http://127.0.0.1/health
         headers:
           Host: app.lab
         status_code: 200
+
+    - name: Check nginxlog exporter metrics
+      ansible.builtin.uri:
+        url: http://127.0.0.1:4040/metrics
+        return_content: true
+      register: nginxlog_exporter_metrics
+      retries: 10
+      delay: 1
+      until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
+
+    - name: Assert nginxlog exporter reports HTTP responses
+      ansible.builtin.assert:
+        that:
+          - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
 
     - name: Check auth failure route on api.lab (/login -> 401)
       ansible.builtin.uri:
