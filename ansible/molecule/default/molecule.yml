@@ -3,6 +3,9 @@ driver:
   name: default
   options:
     managed: false
+    login_cmd_template: "docker exec -it {instance} /bin/bash"
+    ansible_connection_options:
+      ansible_connection: community.docker.docker
 platforms:
   - name: server-a
 provisioner:
