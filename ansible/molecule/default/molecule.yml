@@ -3,6 +3,9 @@ driver:
   name: default
   options:
     managed: false
+    login_cmd_template: "docker exec -it {instance} /bin/bash"
+    ansible_connection_options:
+      ansible_connection: community.docker.docker
 platforms:
   - name: server-a
 provisioner:
@@ -29,6 +32,19 @@ provisioner:
 verifier:
   name: ansible
 scenario:
+  create_sequence:
+    - create
+  check_sequence:
+    - destroy
+    - create
+    - converge
+    - check
+    - destroy
+  converge_sequence:
+    - create
+    - converge
+  destroy_sequence:
+    - destroy
   test_sequence:
     - destroy
     - syntax

@@ -1,0 +1,7 @@
+---
+# No-op to suppress the missing cleanup playbook warning if a stage fails
+- name: Cleanup
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks: []
