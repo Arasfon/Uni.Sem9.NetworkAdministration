@@ -1,0 +1,26 @@
+listen {
+  address = "127.0.0.1"
+  port = {{ exporters_nginxlog_exporter_port }}
+}
+
+namespace "nginx" {
+  format = "$remote_addr - $host \"$route\" \"$request_method $request_uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_x_request_id\" \"$http_user_agent\""
+
+  source {
+    files = [
+      "/var/log/nginx/access.log"
+    ]
+  }
+
+  relabel "host" {
+    from = "host"
+  }
+
+  relabel "route" {
+    from = "route"
+  }
+
+  relabel "method" {
+    from = "request_method"
+  }
+}

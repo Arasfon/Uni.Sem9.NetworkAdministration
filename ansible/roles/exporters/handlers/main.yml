@@ -1,0 +1,12 @@
+---
+- name: Restart nginx-prometheus-exporter
+  ansible.builtin.systemd_service:
+    name: nginx-prometheus-exporter
+    state: restarted
+    daemon_reload: true
+
+- name: Restart prometheus-nginxlog-exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-nginxlog-exporter
+    state: restarted
+    daemon_reload: true

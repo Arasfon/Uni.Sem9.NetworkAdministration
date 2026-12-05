@@ -23,17 +23,25 @@
           - ansible_facts.services['lab-backend.service'].state == 'running'
           - ansible_facts.services['prometheus.service'].state == 'running'
           - ansible_facts.services['grafana-server.service'].state == 'running'
+          - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
+          - ansible_facts.services['prometheus-nginxlog-exporter.service'].state == 'running'
 
-    - name: Check nginx worker process runs as nginx:nginx
+    - name: Check nginx and exporters processes run as nginx:nginx
       ansible.builtin.command:
-        cmd: ps -eo user=,group=,comm=
+        cmd: ps -ww -eo user,group,args
       register: ps_output
       changed_when: false
 
     - name: Assert nginx worker UID/GID is nginx:nginx
       ansible.builtin.assert:
         that:
-          - ps_output.stdout is regex('nginx\s+nginx\s+nginx')
+          - ps_output.stdout is regex('nginx\\s+nginx\\s+nginx')
+
+    - name: Assert exporters UID/GID is nginx:nginx
+      ansible.builtin.assert:
+        that:
+          - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/nginx-prometheus-exporter\\b')
+          - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/prometheus-nginxlog-exporter\\b')
 
     - name: Check stub_status endpoint on 127.0.0.1:7443
       ansible.builtin.uri:
@@ -46,12 +54,45 @@
         that:
           - "'Active connections:' in stub_status.content"
 
+    - name: Check nginx-prometheus-exporter metrics
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9113/metrics
+        return_content: true
+      register: nginx_exporter_metrics
+      retries: 10
+      delay: 1
+      until: nginx_exporter_metrics.status == 200
+
+    - name: Assert nginx-prometheus-exporter reports nginx_up
+      ansible.builtin.assert:
+        that:
+          - "'nginx_up 1' in nginx_exporter_metrics.content"
+
     - name: Check healthy route on app.lab (/health -> 200)
       ansible.builtin.uri:
         url: http://127.0.0.1/health
         headers:
           Host: app.lab
         status_code: 200
+
+    - name: Check prometheus-nginxlog-exporter metrics
+      ansible.builtin.uri:
+        url: http://127.0.0.1:4040/metrics
+        return_content: true
+      register: nginxlog_exporter_metrics
+      retries: 10
+      delay: 1
+      until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
+
+    - name: Assert prometheus-nginxlog-exporter reports HTTP responses with expected labels
+      ansible.builtin.assert:
+        that:
+          - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
+          - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
+          - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
+          - "'status=\"200\"' in nginxlog_exporter_metrics.content"
+          - "'request_id=' not in nginxlog_exporter_metrics.content"
+          - "'remote_addr=' not in nginxlog_exporter_metrics.content"
 
     - name: Check auth failure route on api.lab (/login -> 401)
       ansible.builtin.uri:
