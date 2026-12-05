@@ -13,8 +13,19 @@
     {
       devShells = forAllSystems (pkgs:
         let
-          ansiblePython = pkgs.python3.withPackages (ps: [
-            ps.ansible
+          ansibleUnwrappedPython = pkgs.python3.override {
+            packageOverrides = final: prev: {
+              ansible-core = prev.ansible-core.overridePythonAttrs {
+                dontWrapPythonPrograms = true;
+              };
+              molecule = prev.molecule.overridePythonAttrs {
+                dontWrapPythonPrograms = true;
+              };
+            };
+          };
+
+          ansiblePython = ansibleUnwrappedPython.withPackages (ps: [
+            ps.ansible-core
             ps.molecule
             ps.docker
             ps.requests
@@ -29,8 +40,8 @@
                 p.hashicorp_local
                 p.hashicorp_tls
               ]))
-              ansible-lint
               ansiblePython
+              ansible-lint
               yamllint
               uv
               python315
