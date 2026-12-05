@@ -24,9 +24,9 @@
           - ansible_facts.services['prometheus.service'].state == 'running'
           - ansible_facts.services['grafana-server.service'].state == 'running'
           - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
-          - ansible_facts.services['nginxlog-exporter.service'].state == 'running'
+          - ansible_facts.services['prometheus-nginxlog-exporter.service'].state == 'running'
 
-    - name: Check nginx worker process runs as nginx:nginx
+    - name: Check nginx and exporters processes run as nginx:nginx
       ansible.builtin.command:
         cmd: ps -eo user=,group=,comm=
       register: ps_output
@@ -37,7 +37,7 @@
         that:
           - ps_output.stdout is regex('nginx\s+nginx\s+nginx')
 
-    - name: Assert exporters run as nginx:nginx
+    - name: Assert exporters UID/GID is nginx:nginx
       ansible.builtin.assert:
         that:
           - ps_output.stdout is regex('nginx\s+nginx\s+nginx-prometheus')
@@ -54,13 +54,13 @@
         that:
           - "'Active connections:' in stub_status.content"
 
-    - name: Check nginx prometheus exporter metrics
+    - name: Check nginx-prometheus-exporter metrics
       ansible.builtin.uri:
         url: http://127.0.0.1:9113/metrics
         return_content: true
       register: nginx_exporter_metrics
 
-    - name: Assert nginx prometheus exporter reports nginx_up
+    - name: Assert nginx-prometheus-exporter reports nginx_up
       ansible.builtin.assert:
         that:
           - "'nginx_up 1' in nginx_exporter_metrics.content"
@@ -72,7 +72,7 @@
           Host: app.lab
         status_code: 200
 
-    - name: Check nginxlog exporter metrics
+    - name: Check prometheus-nginxlog-exporter metrics
       ansible.builtin.uri:
         url: http://127.0.0.1:4040/metrics
         return_content: true
@@ -81,7 +81,7 @@
       delay: 1
       until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
 
-    - name: Assert nginxlog exporter reports HTTP responses
+    - name: Assert prometheus-nginxlog-exporter reports HTTP responses with expected labels
       ansible.builtin.assert:
         that:
           - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
