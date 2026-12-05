@@ -1,4 +1,8 @@
-.PHONY: help up deploy down lint test molecule dashboards dashboards-check
+.PHONY: help up deploy down ssh lint test molecule dashboards dashboards-check
+
+INVENTORY ?= ansible/inventory.ini
+HOST ?= server-A
+CMD ?=
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -12,6 +16,23 @@ deploy: dashboards ## Compile dashboards and configure server-A and client-B via
 
 down: ## Destroy local VMs via OpenTofu
 	tofu -chdir=infra destroy
+
+ssh: ## SSH into a deployed VM: make ssh [HOST=a|b|server-A|client-B] [CMD='uptime']
+	@case "$(HOST)" in \
+		a|A|server-a|server-A) name=server-A ;; \
+		b|B|client-b|client-B) name=client-B ;; \
+		*) echo "Unknown HOST '$(HOST)' (use a/server-A or b/client-B)" >&2; exit 1 ;; \
+	esac; \
+	vars=$$(ANSIBLE_CONFIG=ansible/ansible.cfg ansible-inventory -i $(INVENTORY) --host "$$name" 2>/dev/null) \
+		|| { echo "Host '$$name' not found in $(INVENTORY) (run 'make up' or create the inventory first)" >&2; exit 1; }; \
+	addr=$$(echo "$$vars" | jq -r '.ansible_host'); \
+	user=$$(echo "$$vars" | jq -r '.ansible_user // "debian"'); \
+	key=$$(echo "$$vars" | jq -r '.ansible_ssh_private_key_file // empty'); \
+	case "$$key" in ""|/*) ;; *) key="ansible/$$key" ;; esac; \
+	echo ">> ssh $$user@$$addr ($$name)" >&2; \
+	exec ssh $${key:+-i "$$key"} \
+		-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 \
+		"$$user@$$addr" $(CMD)
 
 dashboards: ## Compile Jsonnet dashboards into dashboards/generated/*.json
 	@mkdir -p dashboards/generated
