@@ -1,7 +1,8 @@
 ---
 traffic_client_install_dir: /opt/traffic-simulator
 traffic_client_target_host: 192.168.150.10
+traffic_client_uv_arch: "{{ 'aarch64' if ansible_facts['architecture'] == 'aarch64' else 'x86_64' }}"
 traffic_client_uv_version: "0.13.13"
-traffic_client_uv_url: >-
-  https://github.com/astral-sh/uv/releases/download/{{ traffic_client_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz
+traffic_client_uv_url: "https://github.com/astral-sh/uv/releases/download/\
+  {{ traffic_client_uv_version }}/uv-{{ traffic_client_uv_arch }}-unknown-linux-gnu.tar.gz"
 traffic_client_src_dir: "{{ playbook_dir }}/../traffic"
