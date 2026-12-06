@@ -4,30 +4,262 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 
 ## Repository Layout
 
-- `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task entrypoints (`up`, `deploy`, `lint`, `test`, `dashboards`, `down`).
-- `infra/` — OpenTofu (`dmacvicar/libvirt`) configuration for `server-A` and `client-B` plus `ansible/inventory.ini` generation.
-- `ansible/` — Greenfield Ansible playbook (`site.yml`) and roles (`nginx`, `exporters`, `monitoring`, `traffic_client`).
+- `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task wrappers (`up`, `deploy`, `ssh`, `down`, `lint`, `test`, `molecule`, `dashboards`, `dashboards-check`).
+- `infra/` — OpenTofu (`dmacvicar/libvirt`) configuration for `server-A` and `client-B` on Linux, plus `infra/vagrant/` for Windows/macOS.
+- `ansible/` — Playbook (`site.yml`), inventory template (`inventory.example.ini`), Molecule Docker tests (`molecule/default/`), and 4 roles: `nginx`, `exporters`, `monitoring`, `traffic_client`.
 - `traffic/` — Cross-platform Python 3.15+ (`uv`, `httpx`, `asyncio`) traffic simulator with modular `scenarios/`, YAML `profiles/`, and `tests/`.
 - `dashboards/` — Jsonnet sources (`lib/panels.libsonnet`, `src/*.jsonnet`) compiled via `make dashboards` into `generated/*.json` (gitignored).
-- `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible`, `dashboards`).
+- `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible` + Molecule, `dashboards`, `infra`).
 
-## Quick Start
+---
+
+## 1. Prerequisites by Host OS
+
+> [!TIP]
+> **Working only on `traffic/` scenarios or YAML profiles?** On any OS you only need [`uv`](https://docs.astral.sh/uv/) (`cd traffic && uv sync && uv run pytest`).
+
+### Linux (with Nix)
+
+- **Nix** with flakes enabled (`--extra-experimental-features 'nix-command flakes'`).
+- **Docker** daemon running (for `make molecule`).
+- **libvirt / KVM** (`qemu:///system`) with an active `default` storage pool (for `make up`).
+
+Enter the devShell (provides `tofu` + libvirt/local/tls providers, `ansible`, `ansible-lint`, `yamllint`, `molecule`, `uv`, `python315`, `go-jsonnet`, `ruff`, `jq`, `cdrkit`):
 
 ```bash
-# Enter the devShell (Nix)
+cd Uni.Sem9.NetworkAdministration
 nix develop
-
-# Run all local checks
-make lint
-make test
-make dashboards
 ```
 
-Contributors working on `traffic/` scenarios or YAML profiles on Linux/macOS/Windows only need `uv`:
+> [!TIP]
+> You can also run single commands without entering an interactive shell via `nix develop -c <command>`.
+
+### Linux (without Nix)
+
+Install system tools:
+- **OpenTofu** (`>= 1.6`), **libvirt / QEMU-KVM**, **cdrkit** (`mkisofs` for cloud-init ISOs)
+- **Docker**, **make**, **jq**, **curl**, **go-jsonnet** (`v0.22.0`), **uv**
+
+Create a Python virtualenv for Ansible & Molecule:
 
 ```bash
-cd traffic
-uv run traffic-simulator list
-uv run traffic-simulator validate profiles/normal.yaml
-uv run pytest
+python3 -m venv .venv-ansible
+source .venv-ansible/bin/activate
+pip install ansible-core ansible-lint yamllint molecule docker
+ansible-galaxy collection install community.docker
 ```
+
+### Windows (WSL2 + Docker Desktop)
+
+Ansible's control node requires POSIX, so `ansible` and `molecule` run inside **WSL2**, while `traffic/` runs natively in either PowerShell or WSL2.
+
+- **Docker Desktop** with **WSL2 integration** enabled.
+- **Inside WSL2:**
+  - Install `python3-venv`, `make`, `jq`, `curl`, `uv`, and `go-jsonnet` (e.g. `go install github.com/google/go-jsonnet/cmd/jsonnet@v0.22.0` or binary release).
+  - Create the Ansible/Molecule virtualenv:
+    ```bash
+    python3 -m venv .venv-ansible
+    source .venv-ansible/bin/activate
+    pip install ansible-core ansible-lint yamllint molecule docker
+    ansible-galaxy collection install community.docker
+    ```
+- **For booting VMs from PowerShell (optional):** install **VirtualBox** (or VMware Workstation + `vagrant-vmware-desktop`) and **Vagrant** (`winget install Hashicorp.Vagrant`).
+
+### macOS (without Nix)
+
+- **Homebrew** packages:
+  ```bash
+  brew install uv go-jsonnet jq python
+  ```
+- **Docker Desktop** for macOS (for `molecule test`).
+- **Ansible & Molecule virtualenv:**
+  ```bash
+  python3 -m venv .venv-ansible
+  source .venv-ansible/bin/activate
+  pip install ansible-core ansible-lint yamllint molecule docker
+  ansible-galaxy collection install community.docker
+  ```
+- **For booting VMs (optional):**
+  ```bash
+  brew install --cask vagrant virtualbox
+  # Or VMware Fusion (recommended on Apple Silicon):
+  # brew install --cask vagrant vmware-fusion
+  # vagrant plugin install vagrant-vmware-desktop
+  ```
+
+---
+
+## 2. Provisioning VMs (or Using Existing VMs)
+
+### Option A: Linux automated (`OpenTofu + libvirt`)
+
+```bash
+make up
+```
+
+This creates the isolated NAT network `192.168.150.0/24`, boots Debian 13 (`trixie`) VMs (`server-A` at `192.168.150.10`, `client-B` at `192.168.150.11`), and writes `ansible/inventory.ini`.
+
+SSH key resolution is automatic: OpenTofu checks `~/.ssh/id_ed25519.pub`, then `~/.ssh/id_rsa.pub`, or generates an ephemeral key at `infra/.lab_id_ed25519` and wires it into `ansible/inventory.ini`.
+
+### Option B: Windows / macOS automated (`Vagrant`)
+
+From **PowerShell** (Windows) or **Terminal** (macOS):
+
+```bash
+cd infra/vagrant
+vagrant up
+# Or with VMware: vagrant up --provider=vmware_desktop
+```
+
+This boots `server-A` (`192.168.150.10`) and `client-B` (`192.168.150.11`) and generates `ansible/inventory.ini`.
+
+> [!NOTE]
+> On WSL2, if SSH complains about `0777` permissions on `.vagrant/.../private_key` under `/mnt/c`, copy the key into `~/.ssh/` with `chmod 600` or enable `metadata` in `/etc/wsl.conf`.
+
+### Option C: Point Ansible at already existing VMs (any OS / cloud / manual VMs)
+
+Ensure both Debian 12/13 VMs are reachable over SSH with `python3` installed and passwordless `sudo` for the SSH user.
+
+1. Copy the example inventory:
+   ```bash
+   cp ansible/inventory.example.ini ansible/inventory.ini
+   ```
+2. Edit `ansible/inventory.ini` with your VM IPs, SSH user, and (if not using your default SSH key) `ansible_ssh_private_key_file`:
+   ```ini
+   [server_a]
+   server-A ansible_host=192.168.150.10 ansible_user=debian
+
+   [client_b]
+   client-B ansible_host=192.168.150.11 ansible_user=debian
+   ```
+3. Verify connectivity:
+   ```bash
+   ANSIBLE_CONFIG=ansible/ansible.cfg ansible -i ansible/inventory.ini all -m ping
+   ```
+
+---
+
+## 3. Deploying & Verifying the Stack
+
+Compile the Jsonnet dashboards and run the Ansible playbook (from Linux, macOS Terminal, or WSL2):
+
+```bash
+make deploy
+```
+
+> [!NOTE]
+> Without `make`, first compile the Jsonnet dashboards (see [Section 6](#6-testing--linting)) and then run `ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventory.ini ansible/site.yml`.
+
+### SSH into the VMs
+
+```bash
+make ssh                     # SSH into server-A (default)
+make ssh HOST=b              # SSH into client-B
+make ssh HOST=a CMD='uptime' # Run a one-off command
+```
+
+### Verify `server-A` internals
+
+```bash
+# NGINX and both exporters must run as nginx:nginx
+make ssh HOST=a CMD='ps -eo user,group,comm | grep -E "nginx|exporter"'
+
+# Local metrics & stub_status endpoints
+make ssh HOST=a CMD='curl -fsS http://127.0.0.1:7443/stub_status'
+make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9113/metrics | grep "^nginx_up "'
+make ssh HOST=a CMD='curl -fsS http://127.0.0.1:4040/metrics | head -n 20'
+```
+
+---
+
+## 4. Ports & Browser Access
+
+Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
+
+| Service | Address / Port | Scope | Notes |
+|---|---|---|---|
+| **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | Routes: `/`, `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, `/slow` |
+| **NGINX `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
+| **`nginx-prometheus-exporter`** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
+| **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |
+| **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` and `nginx-log` should be **`UP`** |
+| **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Default login: **`admin` / `admin`** |
+
+### Grafana Notes
+
+- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
+- You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
+
+---
+
+## 5. Running the Traffic Simulator
+
+On `client-B` (`make ssh HOST=b`):
+
+```bash
+# List available scenarios
+traffic-simulator list
+
+# Validate a profile against safety limits
+traffic-simulator validate /opt/traffic-simulator/profiles/demo_full.yaml
+
+# Dry-run (prints planned requests without sending HTTP traffic)
+traffic-simulator run /opt/traffic-simulator/profiles/demo_full.yaml --dry-run
+
+# Run full demo and save JSONL ground truth
+traffic-simulator run /opt/traffic-simulator/profiles/demo_full.yaml --jsonl ~/demo_run.jsonl
+```
+
+Included profiles in `/opt/traffic-simulator/profiles/`:
+- `normal.yaml` (~30 s) — healthy `2xx` baseline
+- `attack.yaml` (~50 s) — `auth-failure` (`401`/`403`) followed by `scanner-attack` (`404`/`403`)
+- `demo_full.yaml` (~2.5 min) — baseline -> client errors -> scanner attack -> 5xx backend outage -> latency spike -> recovery
+
+Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/access.log` on `server-A`.
+
+> [!NOTE]
+> If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
+
+---
+
+## 6. Testing & Linting
+
+### With `make` (Linux / WSL2 / macOS)
+
+```bash
+make lint              # ruff, yamllint, ansible-lint, tofu fmt + validate
+make test              # pytest + YAML profile validation
+make dashboards-check  # compile Jsonnet -> dashboards/generated/*.json + jq validation
+make molecule          # full Debian 13 systemd Docker test (converge -> idempotence -> verify)
+```
+
+### Without `make` (individual commands)
+
+```bash
+# Traffic simulator (works on Linux, macOS, Windows)
+cd traffic
+uv sync
+uv run ruff check src tests
+uv run pytest
+for p in profiles/*.yaml; do uv run traffic-simulator validate "$p"; done
+
+# Dashboards
+mkdir -p dashboards/generated
+for f in dashboards/src/*.jsonnet; do
+  base=$(basename "$f" .jsonnet)
+  jsonnet -J dashboards/lib "$f" > "dashboards/generated/${base}.json"
+  jq -e '.uid and .title and (.panels | type == "array")' "dashboards/generated/${base}.json" > /dev/null
+done
+
+# Ansible & Molecule (Linux, macOS, WSL2 with Docker running)
+yamllint ansible .github
+ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/site.yml
+cd ansible && molecule test
+```
+
+---
+
+## 7. Teardown
+
+- **OpenTofu (Linux):** `make down` (or `tofu -chdir=infra destroy`)
+- **Vagrant (Windows/macOS):** `cd infra/vagrant && vagrant destroy -f`
