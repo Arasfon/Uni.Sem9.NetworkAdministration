@@ -1,7 +1,7 @@
 [Unit]
 Description=Prometheus NGINX Log Exporter
 Wants=network-online.target
-After=network-online.target nginx.service
+After=network-online.target nginx-front.service nginx-back.service
 
 [Service]
 Type=simple

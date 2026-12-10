@@ -1,8 +1,16 @@
 ---
-- name: Reload nginx
+- name: Reload nginx instances
   ansible.builtin.systemd_service:
-    name: nginx
+    name: "nginx-{{ item.name }}"
     state: reloaded
+  loop: "{{ nginx_instances }}"
+
+- name: Restart nginx instances
+  ansible.builtin.systemd_service:
+    name: "nginx-{{ item.name }}"
+    state: restarted
+    daemon_reload: true
+  loop: "{{ nginx_instances }}"
 
 - name: Restart lab-backend
   ansible.builtin.systemd_service:

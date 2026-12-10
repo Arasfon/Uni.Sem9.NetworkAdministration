@@ -8,5 +8,6 @@
   roles:
     - role: nginx
     - role: exporters
+    - role: logging
     - role: monitoring
     - role: traffic_client

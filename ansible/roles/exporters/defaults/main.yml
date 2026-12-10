@@ -1,7 +1,13 @@
 ---
 exporters_user: nginx
 exporters_group: nginx
-exporters_nginx_exporter_port: 9113
+exporters_status_instances:
+  - name: front
+    port: 9113
+    status_port: 7443
+  - name: back
+    port: 9114
+    status_port: 7444
 exporters_nginxlog_exporter_port: 4040
 
 exporters_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"

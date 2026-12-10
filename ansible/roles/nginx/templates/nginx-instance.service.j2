@@ -1,0 +1,15 @@
+[Unit]
+Description=NGINX {{ item.name }} lab proxy
+After=network.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/nginx -t -c /etc/nginx/{{ item.name }}/nginx.conf
+ExecStart=/usr/sbin/nginx -c /etc/nginx/{{ item.name }}/nginx.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+KillSignal=SIGQUIT
+TimeoutStopSec=15
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

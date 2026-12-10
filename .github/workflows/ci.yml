@@ -28,10 +28,10 @@ jobs:
         run: uv sync --frozen
 
       - name: Run ruff
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests ../tests ../scripts ../ansible/roles/nginx/files
 
       - name: Run pytest
-        run: uv run pytest
+        run: uv run pytest tests ../tests
 
       - name: Validate YAML profiles
         run: |
@@ -96,6 +96,12 @@ jobs:
 
       - name: Compile and validate dashboards
         run: make dashboards-check
+
+      - name: Publish importable dashboard JSON
+        uses: actions/upload-artifact@v4
+        with:
+          name: grafana-dashboards
+          path: dashboards/generated/*.json
 
   infra:
     name: OpenTofu formatting & validation

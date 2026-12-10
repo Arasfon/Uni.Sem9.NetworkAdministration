@@ -49,6 +49,7 @@
   ansible.builtin.get_url:
     url: "{{ monitoring_grafana_deb_url }}"
     dest: /tmp/grafana.deb
+    timeout: 120
     mode: "0644"
   when: not monitoring_grafana_bin.stat.exists
 

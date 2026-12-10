@@ -44,7 +44,7 @@
               ansible-lint
               yamllint
               uv
-              python315
+              python314
               go-jsonnet
               ruff
               jq
@@ -54,7 +54,7 @@
             ];
 
             shellHook = ''
-              export UV_PYTHON="${pkgs.python315}/bin/python3"
+              export UV_PYTHON="${pkgs.python314}/bin/python3"
               export UV_PYTHON_DOWNLOADS=never
               export MOLECULE_LOCAL_PYTHON="${ansiblePython}/bin/python3"
             '';

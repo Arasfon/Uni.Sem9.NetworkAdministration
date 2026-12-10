@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>NGINX chain lab</title>
+<h1>Приложение app.lab</h1><p>HTML от nginx-back через nginx-front.</p>
+<button id="call">Запросить api.lab/api</button><pre id="result"></pre>
+<script>
+document.getElementById('call').onclick = async () => {
+  const output = document.getElementById('result');
+  try {
+    const response = await fetch('http://api.lab/api', {
+      headers: {'X-Request-ID': crypto.randomUUID ? crypto.randomUUID() : 'browser-' + Date.now()}
+    });
+    output.textContent = 'HTTP ' + response.status + '\nRequest ID: ' +
+      response.headers.get('X-Request-ID') + '\n' + await response.text();
+  } catch (error) { output.textContent = String(error); }
+};
+</script></html>

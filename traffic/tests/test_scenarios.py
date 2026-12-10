@@ -5,6 +5,7 @@ import pytest
 from traffic_sim.registry import list_scenarios
 
 EXPECTED_SCENARIOS = {
+    "chain-demo",
     "normal",
     "misconfigured",
     "auth-failure",

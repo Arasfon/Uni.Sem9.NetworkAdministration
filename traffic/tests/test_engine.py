@@ -130,3 +130,35 @@ def test_cli_list_validate_and_dry_run(capsys: pytest.CaptureFixture[str]) -> No
     output = capsys.readouterr().out
     assert "DRY" in output
     assert "Summary:" in output
+
+
+async def test_transport_preserves_sent_and_returned_request_ids() -> None:
+    def echo_id(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"X-Request-ID": request.headers["X-Request-ID"]})
+
+    profile = _make_profile(
+        [PhaseConfig(name="chain", scenario="normal", duration_seconds=0.05, rps=20)]
+    )
+    events = await run_profile(profile, transport=httpx.MockTransport(echo_id))
+    assert events
+    assert all(e.response_request_id == e.request_id for e in events)
+
+
+async def test_scenario_headers_cannot_duplicate_host_or_id() -> None:
+    from traffic_sim.registry import PlannedRequest
+    from traffic_sim.transport import HttpTransport
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get_list("Host") == ["api.lab"]
+        ids = request.headers.get_list("X-Request-ID")
+        assert len(ids) == 1 and ids[0] != "forged"
+        return httpx.Response(200, headers={"X-Request-ID": ids[0]})
+
+    planned = PlannedRequest(
+        method="GET", virtual_host="api.lab", location="/api", expected_status=200,
+        purpose="Preserve the transport-generated identity",
+        headers={"host": "other.lab", "x-request-id": "forged"},
+    )
+    async with HttpTransport("http://127.0.0.1", transport=httpx.MockTransport(handler)) as client:
+        event = await client.send("chain-demo", planned)
+    assert event.request_id == event.response_request_id

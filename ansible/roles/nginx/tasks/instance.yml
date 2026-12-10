@@ -1,0 +1,32 @@
+---
+- name: Deploy instance main config
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "/etc/nginx/{{ item.name }}/nginx.conf"
+    mode: "0644"
+  notify: Reload nginx instances
+
+- name: Deploy instance status endpoint
+  ansible.builtin.template:
+    src: basic_status.conf.j2
+    dest: "/etc/nginx/{{ item.name }}/basic_status.conf"
+    mode: "0644"
+  notify: Reload nginx instances
+
+- name: Deploy instance virtual hosts
+  ansible.builtin.template:
+    src: "{{ item.name }}-vhosts.conf.j2"
+    dest: "/etc/nginx/{{ item.name }}/vhosts.conf"
+    mode: "0644"
+  notify: Reload nginx instances
+
+- name: Validate instance configuration
+  ansible.builtin.command: "/usr/sbin/nginx -t -c /etc/nginx/{{ item.name }}/nginx.conf"
+  changed_when: false
+
+- name: Deploy instance service
+  ansible.builtin.template:
+    src: nginx-instance.service.j2
+    dest: "/etc/systemd/system/nginx-{{ item.name }}.service"
+    mode: "0644"
+  notify: Restart nginx instances

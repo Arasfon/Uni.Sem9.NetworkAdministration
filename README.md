@@ -1,13 +1,15 @@
 # Uni.Sem9.NetworkAdministration
 
-NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGINX exporters (`nginx-prometheus-exporter` and `prometheus-nginxlog-exporter`), Jsonnet dashboards, and a modular Python HTTP traffic simulator.
+NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGINX exporters (`nginx-prometheus-exporter` and `prometheus-nginxlog-exporter`), Jsonnet dashboards, Loki/Alloy log correlation, and a modular Python HTTP traffic simulator.
+
+The request chain is `client-B → nginx-front :80 → nginx-back :8081 → Python :8080`.
 
 ## Repository Layout
 
 - `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task wrappers (`up`, `deploy`, `ssh`, `down`, `lint`, `test`, `molecule`, `dashboards`, `dashboards-check`).
 - `infra/` — OpenTofu (`dmacvicar/libvirt`) configuration for `server-A` and `client-B` on Linux, plus `infra/vagrant/` for Windows/macOS.
-- `ansible/` — Playbook (`site.yml`), inventory template (`inventory.example.ini`), Molecule Docker tests (`molecule/default/`), and 4 roles: `nginx`, `exporters`, `monitoring`, `traffic_client`.
-- `traffic/` — Cross-platform Python 3.15+ (`uv`, `httpx`, `asyncio`) traffic simulator with modular `scenarios/`, YAML `profiles/`, and `tests/`.
+- `ansible/` — Playbook (`site.yml`), inventory template (`inventory.example.ini`), Molecule Docker tests (`molecule/default/`), and 5 roles: `nginx`, `exporters`, `logging`, `monitoring`, `traffic_client`.
+- `traffic/` — Cross-platform Python 3.14+ (`uv`, `httpx`, `asyncio`) traffic simulator with modular `scenarios/`, YAML `profiles/`, and `tests/`.
 - `dashboards/` — Jsonnet sources (`lib/panels.libsonnet`, `src/*.jsonnet`) compiled via `make dashboards` into `generated/*.json` (gitignored).
 - `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible` + Molecule, `dashboards`, `infra`).
 
@@ -24,7 +26,7 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 - **Docker** daemon running (for `make molecule`).
 - **libvirt / KVM** (`qemu:///system`) with an active `default` storage pool (for `make up`).
 
-Enter the devShell (provides `tofu` + libvirt/local/tls providers, `ansible`, `ansible-lint`, `yamllint`, `molecule`, `uv`, `python315`, `go-jsonnet`, `ruff`, `jq`, `cdrkit`):
+Enter the devShell (provides `tofu` + libvirt/local/tls providers, `ansible`, `ansible-lint`, `yamllint`, `molecule`, `uv`, `python314`, `go-jsonnet`, `ruff`, `jq`, `cdrkit`):
 
 ```bash
 cd Uni.Sem9.NetworkAdministration
@@ -161,7 +163,8 @@ make ssh HOST=a CMD='uptime' # Run a one-off command
 ### Verify `server-A` internals
 
 ```bash
-# NGINX and both exporters must run as nginx:nginx
+# NGINX workers and all three exporter processes run as nginx:nginx
+# NGINX masters run as root to manage workers and bind port 80.
 make ssh HOST=a CMD='ps -eo user,group,comm | grep -E "nginx|exporter"'
 
 # Local metrics & stub_status endpoints
@@ -179,15 +182,18 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 | Service | Address / Port | Scope | Notes |
 |---|---|---|---|
 | **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | Routes: `/`, `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, `/slow` |
+| **NGINX back** | `http://127.0.0.1:8081` | server-A localhost | HTML and proxy to Python :8080 |
+| **Back status / exporter** | `127.0.0.1:7444/stub_status` / `127.0.0.1:9114/metrics` | server-A localhost | role=back |
+| **Loki / Alloy** | `127.0.0.1:3100` / `127.0.0.1:12345` | server-A localhost | Log storage / collector |
 | **NGINX `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
 | **`nginx-prometheus-exporter`** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
 | **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |
-| **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` and `nginx-log` should be **`UP`** |
+| **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: three exporter targets (two `nginx`, one `nginx-log`) should be **`UP`** |
 | **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Default login: **`admin` / `admin`** |
 
 ### Grafana Notes
 
-- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
+- The **Loki** datasource (`uid: loki`, localhost port 3100), **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 4 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`, `NGINX Request Chain`) are auto-provisioned in the **NGINX** folder.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
 
 ---
@@ -211,11 +217,12 @@ traffic-simulator run /opt/traffic-simulator/profiles/demo_full.yaml --jsonl ~/d
 ```
 
 Included profiles in `/opt/traffic-simulator/profiles/`:
+- `chain_demo.yaml` (~15 s) — HTML → API GET/POST → Python 500 → recovery
 - `normal.yaml` (~30 s) — healthy `2xx` baseline
 - `attack.yaml` (~50 s) — `auth-failure` (`401`/`403`) followed by `scanner-attack` (`404`/`403`)
 - `demo_full.yaml` (~2.5 min) — baseline -> client errors -> scanner attack -> 5xx backend outage -> latency spike -> recovery
 
-Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/access.log` on `server-A`.
+Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/front/access.json`, `/var/log/nginx/back/access.json` and, for API requests, `/var/log/lab-backend/access.json` on `server-A`.
 
 > [!NOTE]
 > If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
@@ -230,6 +237,7 @@ Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and
 make lint              # ruff, yamllint, ansible-lint, tofu fmt + validate
 make test              # pytest + YAML profile validation
 make dashboards-check  # compile Jsonnet -> dashboards/generated/*.json + jq validation
+make verify-chain      # client-B requests checked against server-A logs and metrics
 make molecule          # full Debian 13 systemd Docker test (converge -> idempotence -> verify)
 ```
 

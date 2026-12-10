@@ -33,23 +33,24 @@ class HttpTransport:
         phase_name: str = "",
     ) -> RequestEvent:
         request_id = str(uuid.uuid4())
-        headers = {
-            "Host": planned.virtual_host,
-            "X-Request-ID": request_id,
-            **planned.headers,
-        }
+        headers = httpx.Headers(planned.headers)
+        headers["Host"] = planned.virtual_host
+        headers["X-Request-ID"] = request_id
         url = f"{self._base_url}{planned.location}"
         start = time.perf_counter()
+        response_request_id: str | None = None
         actual_status: int | None = None
         error: str | None = None
         try:
             response = await self._client.request(planned.method, url, headers=headers)
             actual_status = response.status_code
+            response_request_id = response.headers.get("X-Request-ID")
         except httpx.HTTPError as exc:
             error = f"{type(exc).__name__}: {exc}"
         duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
         return RequestEvent(
             request_id=request_id,
+            response_request_id=response_request_id,
             scenario=scenario_name,
             purpose=planned.purpose,
             virtual_host=planned.virtual_host,

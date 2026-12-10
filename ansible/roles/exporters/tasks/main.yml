@@ -44,21 +44,33 @@
     - "/tmp/nginx-prometheus-exporter-{{ exporters_nginx_exporter_version }}.tar.gz"
     - /tmp/nginx-prometheus-exporter-extract
 
-- name: Deploy nginx-prometheus-exporter systemd unit
-  ansible.builtin.template:
-    src: nginx-prometheus-exporter.service.j2
-    dest: /etc/systemd/system/nginx-prometheus-exporter.service
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Restart nginx-prometheus-exporter
+- name: Inspect legacy status exporter service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/nginx-prometheus-exporter.service
+  register: exporters_legacy_service
 
-- name: Ensure nginx-prometheus-exporter service is enabled and running
+- name: Stop legacy singleton exporter
   ansible.builtin.systemd_service:
     name: nginx-prometheus-exporter
-    enabled: true
+    state: stopped
+    enabled: false
+  when: exporters_legacy_service.stat.exists
+
+- name: Deploy status exporter services
+  ansible.builtin.template:
+    src: nginx-prometheus-exporter.service.j2
+    dest: "/etc/systemd/system/nginx-prometheus-exporter-{{ item.name }}.service"
+    mode: "0644"
+  loop: "{{ exporters_status_instances }}"
+  notify: Restart nginx-prometheus-exporter
+
+- name: Start status exporter services
+  ansible.builtin.systemd_service:
+    name: "nginx-prometheus-exporter-{{ item.name }}"
     state: started
+    enabled: true
     daemon_reload: true
+  loop: "{{ exporters_status_instances }}"
 
 - name: Check if prometheus-nginxlog-exporter is already installed
   ansible.builtin.stat:

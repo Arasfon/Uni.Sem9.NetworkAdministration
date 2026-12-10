@@ -2,25 +2,25 @@ listen {
   address = "127.0.0.1"
   port = {{ exporters_nginxlog_exporter_port }}
 }
-
-namespace "nginx" {
-  format = "$remote_addr - $host \"$route\" \"$request_method $request_uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_x_request_id\" \"$http_user_agent\""
-
-  source {
-    files = [
-      "/var/log/nginx/access.log"
-    ]
-  }
-
+{% for instance in exporters_status_instances %}
+namespace "{{ instance.name }}" {
+  parser = "json"
+  metrics_override = { prefix = "nginx" }
+  namespace_label = "role"
+  labels { node = "{{ inventory_hostname }}" }
+  source { files = ["/var/log/nginx/{{ instance.name }}/access.json"] }
+  histogram_buckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
   relabel "host" {
-    from = "host"
+    from = "server"
+    whitelist = ["app.lab", "api.lab"]
   }
-
   relabel "route" {
     from = "route"
+    whitelist = ["/", "/health", "/api", "/login", "/admin", "/missing", "/fault", "/slow", "unknown"]
   }
-
   relabel "method" {
     from = "request_method"
+    whitelist = ["GET", "POST", "HEAD", "OPTIONS", "PUT", "PATCH", "DELETE"]
   }
 }
+{% endfor %}

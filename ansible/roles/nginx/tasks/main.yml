@@ -36,79 +36,67 @@
     state: present
     update_cache: true
 
-- name: Remove default nginx.org site config
+- name: Ensure privileged configuration and application directories exist
   ansible.builtin.file:
-    path: /etc/nginx/conf.d/default.conf
-    state: absent
-  notify: Reload nginx
-
-- name: Deploy main nginx.conf
-  ansible.builtin.template:
-    src: nginx.conf.j2
-    dest: /etc/nginx/nginx.conf
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reload nginx
-
-- name: Deploy stub_status server block
-  ansible.builtin.template:
-    src: basic_status.conf.j2
-    dest: /etc/nginx/conf.d/basic_status.conf
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reload nginx
-
-- name: Deploy lab virtual hosts configuration
-  ansible.builtin.template:
-    src: vhosts.conf.j2
-    dest: /etc/nginx/conf.d/vhosts.conf
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reload nginx
-
-- name: Validate nginx configuration syntax
-  ansible.builtin.command:
-    cmd: nginx -t
-  changed_when: false
-
-- name: Ensure lab backend directory exists
-  ansible.builtin.file:
-    path: "{{ nginx_backend_dir }}"
+    path: "{{ item }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
+  loop:
+    - /etc/nginx/front
+    - /etc/nginx/back
+    - /var/www/lab
+    - "{{ nginx_backend_dir }}"
 
-- name: Deploy lab Python HTTP backend script
+- name: Ensure writable runtime directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ nginx_user }}"
+    group: "{{ nginx_group }}"
+    mode: "0750"
+  loop:
+    - /var/log/nginx/front
+    - /var/log/nginx/back
+    - /var/log/lab-backend
+    - /var/cache/nginx/front
+    - /var/cache/nginx/back
+
+- name: Deploy instance configurations
+  ansible.builtin.include_tasks: instance.yml
+  loop: "{{ nginx_instances }}"
+
+- name: Deploy HTML application
+  ansible.builtin.copy:
+    src: index.html
+    dest: /var/www/lab/index.html
+    mode: "0644"
+
+- name: Deploy Python backend
   ansible.builtin.copy:
     src: lab-backend.py
     dest: "{{ nginx_backend_dir }}/server.py"
-    owner: root
-    group: root
     mode: "0755"
   notify: Restart lab-backend
 
-- name: Deploy lab-backend systemd unit
+- name: Deploy Python service
   ansible.builtin.template:
     src: lab-backend.service.j2
     dest: /etc/systemd/system/lab-backend.service
-    owner: root
-    group: root
     mode: "0644"
   notify: Restart lab-backend
 
-- name: Ensure lab-backend service is enabled and running
-  ansible.builtin.systemd_service:
-    name: lab-backend
-    enabled: true
-    state: started
-    daemon_reload: true
-
-- name: Ensure nginx service is enabled and running
+- name: Disable legacy single nginx service
   ansible.builtin.systemd_service:
     name: nginx
-    enabled: true
+    state: stopped
+    enabled: false
+
+- name: Start backend and both nginx instances
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
     state: started
+    enabled: true
+    daemon_reload: true
+  loop: [lab-backend, nginx-back, nginx-front]

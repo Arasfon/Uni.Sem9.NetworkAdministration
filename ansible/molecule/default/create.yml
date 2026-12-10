@@ -6,13 +6,18 @@
   tasks:
     - name: Build Debian 13 systemd test image
       ansible.builtin.command:
-        cmd: docker build -t lab-debian13-systemd:local {{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}
+        argv:
+          - docker
+          - build
+          - -t
+          - nginx-chain-systemd:local
+          - "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}"
       changed_when: false
 
-    - name: Start server-a systemd container
+    - name: Start nginx-chain-molecule systemd container
       community.docker.docker_container:
-        name: server-a
-        image: lab-debian13-systemd:local
+        name: nginx-chain-molecule
+        image: nginx-chain-systemd:local
         state: started
         recreate: true
         privileged: true
@@ -24,9 +29,9 @@
           - /run
           - /tmp
 
-    - name: Wait for systemd to initialize inside server-a
+    - name: Wait for systemd to initialize inside nginx-chain-molecule
       ansible.builtin.command:
-        cmd: docker exec server-a systemctl is-system-running
+        cmd: docker exec nginx-chain-molecule systemctl is-system-running
       register: systemd_state
       until: systemd_state.stdout in ['running', 'degraded']
       retries: 20

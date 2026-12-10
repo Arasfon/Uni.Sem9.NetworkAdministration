@@ -1,0 +1,80 @@
+---
+- name: Ensure package cache exists
+  ansible.builtin.file:
+    path: /var/cache/lab-packages
+    state: directory
+    mode: "0755"
+
+- name: Download verified logging packages from official releases
+  ansible.builtin.get_url:
+    url: "{{ logging_packages[item + '_' + logging_arch].url }}"
+    checksum: "{{ logging_packages[item + '_' + logging_arch].checksum }}"
+    timeout: 120
+    dest: "/var/cache/lab-packages/{{ item }}.deb"
+    mode: "0644"
+  loop: [loki, alloy]
+
+- name: Install logging packages
+  ansible.builtin.apt:
+    deb: "/var/cache/lab-packages/{{ item }}.deb"
+    policy_rc_d: 101
+    state: present
+  loop: [loki, alloy]
+
+- name: Install logrotate
+  ansible.builtin.apt:
+    name: logrotate
+    state: present
+
+- name: Allow Alloy to read nginx group logs
+  ansible.builtin.user:
+    name: alloy
+    groups: nginx
+    append: true
+  notify: Restart alloy
+
+- name: Ensure Loki storage belongs to its service user
+  ansible.builtin.file:
+    path: /var/lib/loki
+    state: directory
+    owner: loki
+    mode: "0750"
+
+- name: Deploy Loki configuration
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: /etc/loki/config.yml
+    mode: "0644"
+  notify: Restart loki
+
+- name: Validate Loki configuration
+  ansible.builtin.command: loki -config.file=/etc/loki/config.yml -verify-config=true
+  changed_when: false
+
+- name: Deploy Alloy configuration
+  ansible.builtin.template:
+    src: alloy.alloy.j2
+    dest: /etc/alloy/config.alloy
+    mode: "0644"
+  notify: Restart alloy
+
+- name: Validate Alloy configuration
+  ansible.builtin.command: alloy validate /etc/alloy/config.alloy
+  changed_when: false
+
+- name: Configure log rotation
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/nginx-chain
+    mode: "0644"
+
+- name: Ensure logging services are enabled
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [loki, alloy]
+
+- name: Apply logging configuration before continuing deployment
+  ansible.builtin.meta: flush_handlers

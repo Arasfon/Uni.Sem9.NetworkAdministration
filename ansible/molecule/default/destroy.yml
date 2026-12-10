@@ -4,8 +4,8 @@
   connection: local
   gather_facts: false
   tasks:
-    - name: Remove server-a container
+    - name: Remove nginx-chain-molecule container
       community.docker.docker_container:
-        name: server-a
+        name: nginx-chain-molecule
         state: absent
         force_kill: true

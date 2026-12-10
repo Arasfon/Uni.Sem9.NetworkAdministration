@@ -1,0 +1,24 @@
+/var/log/nginx/front/*.json /var/log/nginx/front/*.log /var/log/nginx/back/*.json /var/log/nginx/back/*.log {
+    daily
+    maxsize 20M
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 nginx nginx
+    sharedscripts
+    postrotate
+        systemctl kill -s USR1 --kill-who=main nginx-front.service nginx-back.service
+    endscript
+}
+/var/log/lab-backend/access.json {
+    daily
+    maxsize 20M
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 nginx nginx
+}

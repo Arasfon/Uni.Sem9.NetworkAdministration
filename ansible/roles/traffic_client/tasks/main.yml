@@ -35,18 +35,33 @@
     group: root
     mode: "0644"
     directory_mode: "0755"
+  register: traffic_client_project_copy
   loop:
     - pyproject.toml
     - uv.lock
     - src
     - profiles
 
+- name: Inspect existing virtualenv interpreter
+  ansible.builtin.stat:
+    path: "{{ traffic_client_install_dir }}/.venv/bin/python"
+  register: traffic_client_interpreter
+
+- name: Remove virtualenv linked to root private interpreter
+  ansible.builtin.file:
+    path: "{{ traffic_client_install_dir }}/.venv"
+    state: absent
+  when: (traffic_client_interpreter.stat.lnk_source | default('')).startswith('/root/')
+
 - name: Sync traffic-simulator environment with uv
   ansible.builtin.command:
-    cmd: /usr/local/bin/uv sync --frozen --no-editable
+    cmd: >-
+      /usr/local/bin/uv sync --frozen --no-editable --python {{ traffic_client_python_version }}
+      {{ '--reinstall-package traffic-simulator' if traffic_client_project_copy.changed else '' }}
     chdir: "{{ traffic_client_install_dir }}"
   environment:
     PYTHONDONTWRITEBYTECODE: "1"
+    UV_PYTHON_INSTALL_DIR: "{{ traffic_client_python_dir }}"
   register: traffic_client_uv_sync_result
   changed_when: "'Installed' in traffic_client_uv_sync_result.stderr or 'Built' in traffic_client_uv_sync_result.stderr"
 
@@ -60,9 +75,14 @@
       #!/usr/bin/env bash
       set -euo pipefail
       export PYTHONDONTWRITEBYTECODE=1
-      exec /usr/local/bin/uv --project {{ traffic_client_install_dir }} run --no-sync traffic-simulator "$@"
+      exec {{ traffic_client_install_dir }}/.venv/bin/traffic-simulator "$@"
 
 - name: Verify traffic-simulator CLI responds
   ansible.builtin.command:
     cmd: /usr/local/bin/traffic-simulator list
+  changed_when: false
+
+- name: Verify traffic-simulator is usable by an unprivileged user
+  ansible.builtin.command:
+    cmd: runuser -u nobody -- /usr/local/bin/traffic-simulator list
   changed_when: false

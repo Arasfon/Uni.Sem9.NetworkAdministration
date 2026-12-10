@@ -6,6 +6,8 @@ After=network.target
 Type=simple
 User={{ nginx_user }}
 Group={{ nginx_group }}
+Environment=TZ=UTC
+Environment=LAB_ACCESS_LOG=/var/log/lab-backend/access.json
 Environment=LAB_BACKEND_PORT={{ nginx_backend_port }}
 ExecStart=/usr/bin/python3 {{ nginx_backend_dir }}/server.py
 Restart=on-failure

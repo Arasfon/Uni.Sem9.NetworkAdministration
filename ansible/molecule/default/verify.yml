@@ -1,198 +1,135 @@
 ---
-- name: Verify server-A and client-B stack state
+- name: Verify the two nginx processes and correlated monitoring chain
   hosts: all
   become: true
   tasks:
-    - name: Validate nginx config syntax
-      ansible.builtin.command:
-        cmd: nginx -t
+    - name: Validate both nginx configurations
+      ansible.builtin.command: "nginx -t -c /etc/nginx/{{ item }}/nginx.conf"
+      changed_when: false
+      loop: [front, back]
+
+    - name: Ensure nginx cannot modify privileged config and code directories
+      ansible.builtin.command: "runuser -u nginx -- test -w {{ item }}"
+      register: chain_writable
+      changed_when: false
+      failed_when: chain_writable.rc != 1
+      loop: [/etc/nginx/front, /etc/nginx/back, /opt/lab-backend, /var/www/lab]
+
+    - name: Validate Prometheus configuration
+      ansible.builtin.command: promtool check config /etc/prometheus/prometheus.yml
       changed_when: false
 
-    - name: Validate Prometheus config syntax
-      ansible.builtin.command:
-        cmd: promtool check config /etc/prometheus/prometheus.yml
-      changed_when: false
-
-    - name: Gather systemd service facts
+    - name: Gather services
       ansible.builtin.service_facts:
 
-    - name: Assert core services are running
+    - name: Assert all services are running
+      ansible.builtin.assert:
+        that: ansible_facts.services[item + '.service'].state == 'running'
+      loop:
+        - nginx-front
+        - nginx-back
+        - lab-backend
+        - nginx-prometheus-exporter-front
+        - nginx-prometheus-exporter-back
+        - prometheus-nginxlog-exporter
+        - prometheus
+        - grafana-server
+        - loki
+        - alloy
+
+    - name: Read nginx master PIDs  # noqa command-instead-of-module — read-only identity check
+      ansible.builtin.command: "systemctl show nginx-{{ item }} -p MainPID --value"
+      changed_when: false
+      register: chain_pids
+      loop: [front, back]
+
+    - name: Assert separate nginx master processes
       ansible.builtin.assert:
         that:
-          - ansible_facts.services['nginx.service'].state == 'running'
-          - ansible_facts.services['lab-backend.service'].state == 'running'
-          - ansible_facts.services['prometheus.service'].state == 'running'
-          - ansible_facts.services['grafana-server.service'].state == 'running'
-          - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
-          - ansible_facts.services['prometheus-nginxlog-exporter.service'].state == 'running'
+          - chain_pids.results[0].stdout | int > 0
+          - chain_pids.results[1].stdout | int > 0
+          - chain_pids.results[0].stdout != chain_pids.results[1].stdout
+          - ansible_facts.services['nginx.service'].state != 'running'
 
-    - name: Check nginx and exporters processes run as nginx:nginx
-      ansible.builtin.command:
-        cmd: ps -ww -eo user,group,args
-      register: ps_output
+    - name: Read exporter service identity  # noqa command-instead-of-module — read-only identity check
+      ansible.builtin.command: "systemctl show {{ item }} -p User -p Group"
+      changed_when: false
+      register: chain_identities
+      loop:
+        - nginx-prometheus-exporter-front
+        - nginx-prometheus-exporter-back
+        - prometheus-nginxlog-exporter
+
+    - name: Assert exporter user and group
+      ansible.builtin.assert:
+        that:
+          - "'User=nginx' in item.stdout"
+          - "'Group=nginx' in item.stdout"
+      loop: "{{ chain_identities.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Read active Loki configuration
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3100/config
+        return_content: true
+      register: chain_loki_config
+      retries: 20
+      delay: 2
+      until: chain_loki_config.status == 200
+
+    - name: Assert Loki uses persistent private storage and retention
+      ansible.builtin.assert:
+        that:
+          - (chain_loki_config.content | from_yaml).server.http_listen_address == '127.0.0.1'
+          - (chain_loki_config.content | from_yaml).common.path_prefix == '/var/lib/loki'
+          - (chain_loki_config.content | from_yaml).compactor.retention_enabled
+
+    - name: Send known requests
+      ansible.builtin.script:
+        cmd: ../../../scripts/verify_chain.py --probe-only --events /tmp/chain-events.json
+        executable: python3
       changed_when: false
 
-    - name: Assert nginx worker UID/GID is nginx:nginx
-      ansible.builtin.assert:
-        that:
-          - ps_output.stdout is regex('nginx\\s+nginx\\s+nginx')
+    - name: Verify events metrics and upstream failures with recovery
+      ansible.builtin.script:
+        cmd: ../../../scripts/verify_chain.py --events /tmp/chain-events.json --faults
+        executable: python3
+      changed_when: false
 
-    - name: Assert exporters UID/GID is nginx:nginx
-      ansible.builtin.assert:
-        that:
-          - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/nginx-prometheus-exporter\\b')
-          - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/prometheus-nginxlog-exporter\\b')
+    - name: Rotate lab logs
+      ansible.builtin.command: logrotate -f /etc/logrotate.d/nginx-chain
+      changed_when: true
 
-    - name: Check stub_status endpoint on 127.0.0.1:7443
-      ansible.builtin.uri:
-        url: http://127.0.0.1:7443/stub_status
-        return_content: true
-      register: stub_status
+    - name: Send requests after log rotation
+      ansible.builtin.script:
+        cmd: ../../../scripts/verify_chain.py --probe-only --events /tmp/chain-after-rotation.json
+        executable: python3
+      changed_when: false
 
-    - name: Assert stub_status reports active connections
-      ansible.builtin.assert:
-        that:
-          - "'Active connections:' in stub_status.content"
+    - name: Verify delivery after rotation
+      ansible.builtin.script:
+        cmd: ../../../scripts/verify_chain.py --events /tmp/chain-after-rotation.json
+        executable: python3
+      changed_when: false
 
-    - name: Check nginx-prometheus-exporter metrics
-      ansible.builtin.uri:
-        url: http://127.0.0.1:9113/metrics
-        return_content: true
-      register: nginx_exporter_metrics
-      retries: 10
-      delay: 1
-      until: nginx_exporter_metrics.status == 200
-
-    - name: Assert nginx-prometheus-exporter reports nginx_up
-      ansible.builtin.assert:
-        that:
-          - "'nginx_up 1' in nginx_exporter_metrics.content"
-
-    - name: Check healthy route on app.lab (/health -> 200)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/health
-        headers:
-          Host: app.lab
-        status_code: 200
-
-    - name: Check prometheus-nginxlog-exporter metrics
-      ansible.builtin.uri:
-        url: http://127.0.0.1:4040/metrics
-        return_content: true
-      register: nginxlog_exporter_metrics
-      retries: 10
-      delay: 1
-      until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
-
-    - name: Assert prometheus-nginxlog-exporter reports HTTP responses with expected labels
-      ansible.builtin.assert:
-        that:
-          - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
-          - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
-          - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
-          - "'status=\"200\"' in nginxlog_exporter_metrics.content"
-          - "'request_id=' not in nginxlog_exporter_metrics.content"
-          - "'remote_addr=' not in nginxlog_exporter_metrics.content"
-
-    - name: Check auth failure route on api.lab (/login -> 401)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/login
-        headers:
-          Host: api.lab
-        status_code: 401
-
-    - name: Check forbidden route (/admin -> 403)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/admin
-        headers:
-          Host: app.lab
-        status_code: 403
-
-    - name: Check missing route (/missing -> 404)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/missing
-        headers:
-          Host: app.lab
-        status_code: 404
-
-    - name: Check simulated backend failure (/fault -> 500/502/503)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/fault
-        headers:
-          Host: api.lab
-        status_code: [500, 502, 503]
-
-    - name: Check simulated slow backend (/slow -> 200)
-      ansible.builtin.uri:
-        url: http://127.0.0.1/slow?delay=0.1
-        headers:
-          Host: api.lab
-        status_code: 200
-
-    - name: Wait for Prometheus readiness endpoint
-      ansible.builtin.uri:
-        url: http://127.0.0.1:9090/-/ready
-        status_code: 200
-      register: prom_ready
-      retries: 15
-      delay: 1
-      until: prom_ready.status == 200
-
-    - name: Check Prometheus configured scrape targets
-      ansible.builtin.uri:
-        url: http://127.0.0.1:9090/api/v1/targets
-        return_content: true
-      register: prom_targets
-
-    - name: Assert Prometheus targets include nginx and nginx-log jobs
-      ansible.builtin.assert:
-        that:
-          - "'\"job\":\"nginx\"' in prom_targets.content"
-          - "'\"job\":\"nginx-log\"' in prom_targets.content"
-
-    - name: Wait for Grafana health endpoint
-      ansible.builtin.uri:
-        url: http://127.0.0.1:3000/api/health
-        status_code: 200
-      register: grafana_health
-      retries: 20
-      delay: 1
-      until: grafana_health.status == 200
-
-    - name: Check Grafana provisioned Prometheus datasource
-      ansible.builtin.uri:
-        url: http://127.0.0.1:3000/api/datasources
-        user: admin
-        password: admin
-        force_basic_auth: true
-        return_content: true
-      register: grafana_ds
-
-    - name: Assert Prometheus datasource is provisioned
-      ansible.builtin.assert:
-        that:
-          - "'\"uid\":\"prometheus\"' in grafana_ds.content"
-
-    - name: Check Grafana provisioned dashboards
+    - name: Verify Grafana dashboards
       ansible.builtin.uri:
         url: http://127.0.0.1:3000/api/search?type=dash-db
         user: admin
         password: admin
         force_basic_auth: true
-        return_content: true
-      register: grafana_dashboards
-      retries: 10
-      delay: 1
-      until: "'nginx-overview' in grafana_dashboards.content"
+      register: chain_dashboards
+      retries: 15
+      delay: 2
+      until: chain_dashboards.status == 200
 
-    - name: Assert all 3 dashboards are provisioned in Grafana
+    - name: Assert all dashboard UIDs exist
       ansible.builtin.assert:
-        that:
-          - "'nginx-overview' in grafana_dashboards.content"
-          - "'nginx-diagnostics' in grafana_dashboards.content"
-          - "'nginx-security' in grafana_dashboards.content"
+        that: item in (chain_dashboards.json | map(attribute='uid') | list)
+      loop: [nginx-overview, nginx-diagnostics, nginx-security, nginx-request-chain]
 
-    - name: Verify traffic-simulator CLI validates demo_full profile
-      ansible.builtin.command:
-        cmd: /usr/local/bin/traffic-simulator validate /opt/traffic-simulator/profiles/demo_full.yaml
+    - name: Verify client CLI profile
+      ansible.builtin.command: >-
+        /usr/local/bin/traffic-simulator validate /opt/traffic-simulator/profiles/chain_demo.yaml
       changed_when: false

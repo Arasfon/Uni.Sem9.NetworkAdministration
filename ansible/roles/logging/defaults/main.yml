@@ -1,0 +1,17 @@
+---
+logging_retention: 168h
+logging_node: "{{ inventory_hostname }}"
+logging_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+logging_packages:
+  loki_amd64:
+    url: https://github.com/grafana/loki/releases/download/v3.7.11/loki_3.7.11_amd64.deb
+    checksum: sha256:c7800fe406675de252c5673b0813f67577d8498aa3806fd14a4536a11be52212
+  loki_arm64:
+    url: https://github.com/grafana/loki/releases/download/v3.7.11/loki_3.7.11_arm64.deb
+    checksum: sha256:38a99e019933e61577ab231c16d4217cbe8bfd477e048083fed48d86bab47b02
+  alloy_amd64:
+    url: https://github.com/grafana/alloy/releases/download/v1.22.0/alloy-1.22.0-1.amd64.deb
+    checksum: sha256:29ca37327c02e30ff7cc3a1e0ff3779217f26092a1adc29ff4738f6a9e4370e3
+  alloy_arm64:
+    url: https://github.com/grafana/alloy/releases/download/v1.22.0/alloy-1.22.0-1.arm64.deb
+    checksum: sha256:860933dcdf9535b7b4503e92ae15722668e45c252be8f095a7ad1ae61fff5b8a

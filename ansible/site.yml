@@ -5,6 +5,7 @@
   roles:
     - role: nginx
     - role: exporters
+    - role: logging
     - role: monitoring
 
 - name: Configure client-B traffic simulator

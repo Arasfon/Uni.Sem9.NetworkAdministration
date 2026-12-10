@@ -12,7 +12,7 @@ up: ## Provision local VMs (server-A, client-B) via OpenTofu
 	tofu -chdir=infra apply
 
 deploy: dashboards ## Compile dashboards and configure server-A and client-B via Ansible
-	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i ansible/inventory.ini ansible/site.yml
+	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i $(INVENTORY) ansible/site.yml
 
 down: ## Destroy local VMs via OpenTofu
 	tofu -chdir=infra destroy
@@ -47,7 +47,7 @@ dashboards-check: dashboards ## Compile dashboards and validate generated JSON
 	done
 
 lint: ## Run linters across traffic, ansible, and infra
-	ruff check traffic/src traffic/tests
+	ruff check traffic/src traffic/tests tests scripts ansible/roles/nginx/files
 	yamllint ansible .github
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/site.yml
 	tofu -chdir=infra fmt -check
@@ -55,8 +55,15 @@ lint: ## Run linters across traffic, ansible, and infra
 	tofu -chdir=infra validate
 
 test: ## Run traffic simulator unit tests and profile validation
-	cd traffic && uv run pytest
+	cd traffic && uv run pytest tests ../tests
 	cd traffic && for p in profiles/*.yaml; do uv run traffic-simulator validate "$$p"; done
 
 molecule: dashboards ## Run Molecule Docker tests for Ansible roles
 	cd ansible && molecule test
+
+.PHONY: verify-chain dashboards-bundle
+verify-chain: ## Verify client-B requests in server-A logs and metrics; FAULTS=true enables outage tests
+	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i $(INVENTORY) ansible/verify-chain.yml -e chain_test_faults=$(or $(FAULTS),false)
+
+dashboards-bundle: dashboards-check ## Create an importable dashboard bundle
+	tar -czf dashboards/generated/dashboards.tar.gz -C dashboards/generated overview.json diagnostics.json security.json request-chain.json

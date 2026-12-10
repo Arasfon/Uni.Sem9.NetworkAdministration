@@ -8,3 +8,15 @@ datasources:
     url: http://127.0.0.1:{{ monitoring_prometheus_port }}
     isDefault: true
     editable: true
+  - name: Loki
+    type: loki
+    access: proxy
+    uid: loki
+    url: "{{ monitoring_loki_url }}"
+    editable: false
+    jsonData:
+      derivedFields:
+        - name: Request chain
+          matcherRegex: '"request_id"\s*:\s*"([A-Za-z0-9._-]+)"'
+          url: '/d/nginx-request-chain?var-request_id=$${__value.raw}'
+          urlDisplayLabel: View request chain

@@ -7,7 +7,7 @@ driver:
     ansible_connection_options:
       ansible_connection: community.docker.docker
 platforms:
-  - name: server-a
+  - name: nginx-chain-molecule
 provisioner:
   name: ansible
   env:
@@ -16,7 +16,7 @@ provisioner:
     hosts:
       all:
         hosts:
-          server-a:
+          nginx-chain-molecule:
             ansible_connection: community.docker.docker
             ansible_user: root
     host_vars:

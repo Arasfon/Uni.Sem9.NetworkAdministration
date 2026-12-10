@@ -1,0 +1,8 @@
+upstream nginx_back { server 127.0.0.1:{{ nginx_back_port }}; }
+{% for vhost in nginx_vhosts %}
+server {
+    listen 80{% if loop.first %} default_server{% endif %};
+    server_name {{ vhost }};
+    location / { proxy_pass http://nginx_back; }
+}
+{% endfor %}

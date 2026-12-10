@@ -6,3 +6,5 @@ traffic_client_uv_version: "0.13.13"
 traffic_client_uv_url: "https://github.com/astral-sh/uv/releases/download/\
   {{ traffic_client_uv_version }}/uv-{{ traffic_client_uv_arch }}-unknown-linux-gnu.tar.gz"
 traffic_client_src_dir: "{{ playbook_dir }}/../traffic"
+traffic_client_python_version: "3.14"
+traffic_client_python_dir: /opt/traffic-python

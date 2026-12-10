@@ -1,0 +1,66 @@
+---
+- name: Probe the request chain from client-B
+  hosts: client_b
+  gather_facts: false
+  tasks:
+    - name: Allocate client evidence file
+      ansible.builtin.tempfile:
+        state: file
+      register: chain_client_file
+
+    - name: Send deterministic probes and transfer results
+      block:
+        - name: Run probes on client-B
+          ansible.builtin.script:
+            cmd: >-
+              ../scripts/verify_chain.py --probe-only
+              --target http://{{ hostvars[groups['server_a'][0]].ansible_host | default(groups['server_a'][0]) }}
+              --events {{ chain_client_file.path }}
+            executable: python3
+          changed_when: false
+
+        - name: Read probe results
+          ansible.builtin.slurp:
+            src: "{{ chain_client_file.path }}"
+          register: chain_probe_data
+      always:
+        - name: Remove client evidence file
+          ansible.builtin.file:
+            path: "{{ chain_client_file.path }}"
+            state: absent
+
+- name: Verify collected evidence on server-A
+  hosts: server_a
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Allocate server evidence file
+      ansible.builtin.tempfile:
+        state: file
+      register: chain_server_file
+
+    - name: Verify Loki events and Prometheus metrics
+      block:
+        - name: Copy client evidence to server-A
+          ansible.builtin.copy:
+            content: "{{ hostvars[groups['client_b'][0]].chain_probe_data.content | b64decode }}"
+            dest: "{{ chain_server_file.path }}"
+            mode: "0600"
+
+        - name: Verify request chain
+          ansible.builtin.script:
+            cmd: >-
+              ../scripts/verify_chain.py --events {{ chain_server_file.path }}
+              {{ '--faults' if (chain_test_faults | default(false) | bool) else '' }}
+            executable: python3
+          changed_when: false
+          register: chain_verification
+
+        - name: Show verification results
+          ansible.builtin.debug:
+            var: chain_verification.stdout
+      always:
+        - name: Remove server evidence file
+          ansible.builtin.file:
+            path: "{{ chain_server_file.path }}"
+            state: absent

@@ -18,6 +18,7 @@ class RequestEvent:
     expected_status: int
     actual_status: int | None
     duration_ms: float
+    response_request_id: str | None = None
     phase: str = ""
     error: str | None = None
     timestamp: str = ""
@@ -45,7 +46,8 @@ class EventLogger:
         print(
             f"[{phase_prefix}{event.scenario}] {event.method} "
             f"http://{event.virtual_host}{event.location} -> {status_str} "
-            f"(expected {event.expected_status}, {event.duration_ms:.1f}ms) | {event.purpose}"
+            f"(expected {event.expected_status}, {event.duration_ms:.1f}ms) "
+            f"id={event.request_id} response_id={event.response_request_id} | {event.purpose}"
         )
         if self._jsonl_path is not None:
             with self._jsonl_path.open("a", encoding="utf-8") as fh:

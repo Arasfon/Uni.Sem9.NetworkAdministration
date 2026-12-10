@@ -1,7 +1,12 @@
 ---
 monitoring_prometheus_port: 9090
 monitoring_prometheus_scrape_interval: 5s
-monitoring_nginx_exporter_target: 127.0.0.1:9113
+monitoring_nginx_exporter_targets:
+  - role: front
+    address: 127.0.0.1:9113
+  - role: back
+    address: 127.0.0.1:9114
+monitoring_loki_url: http://127.0.0.1:3100
 monitoring_nginxlog_exporter_target: 127.0.0.1:4040
 
 monitoring_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"

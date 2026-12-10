@@ -1,0 +1,20 @@
+loki.source.file "chain" {
+  targets = [
+    {__path__ = "/var/log/nginx/front/access.json", node = "{{ logging_node }}", role = "front", service = "nginx-front"},
+    {__path__ = "/var/log/nginx/back/access.json", node = "{{ logging_node }}", role = "back", service = "nginx-back"},
+    {__path__ = "/var/log/lab-backend/access.json", node = "{{ logging_node }}", role = "app", service = "lab-backend"},
+  ]
+  forward_to = [loki.process.chain.receiver]
+}
+loki.process "chain" {
+  stage.json { expressions = {timestamp = "timestamp"} }
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339"
+  }
+  stage.label_drop { values = ["filename"] }
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  endpoint { url = "http://127.0.0.1:3100/loki/api/v1/push" }
+}

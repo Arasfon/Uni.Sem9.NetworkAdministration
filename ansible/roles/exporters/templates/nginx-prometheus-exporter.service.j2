@@ -1,15 +1,15 @@
 [Unit]
 Description=NGINX Prometheus Exporter
 Wants=network-online.target
-After=network-online.target nginx.service
+After=network-online.target nginx-{{ item.name }}.service
 
 [Service]
 Type=simple
 User={{ exporters_user }}
 Group={{ exporters_group }}
 ExecStart=/usr/local/bin/nginx-prometheus-exporter \
-    --nginx.scrape-uri=http://127.0.0.1:{{ nginx_stub_status_port }}/stub_status \
-    --web.listen-address=127.0.0.1:{{ exporters_nginx_exporter_port }}
+    --nginx.scrape-uri=http://127.0.0.1:{{ item.status_port }}/stub_status \
+    --web.listen-address=127.0.0.1:{{ item.port }}
 Restart=on-failure
 
 [Install]

@@ -1,0 +1,15 @@
+name: chain_demo
+description: HTML, API read/write, Python 500 and recovery with request IDs
+target:
+  base_url: http://192.168.150.10
+  allowed_hosts: [app.lab, api.lab]
+  allowlist: [192.168.150.10, 127.0.0.1]
+limits:
+  max_rps: 2
+  max_concurrency: 2
+  max_duration_seconds: 30
+phases:
+  - name: chain
+    scenario: chain-demo
+    duration_seconds: 15
+    rps: 1

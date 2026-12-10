@@ -1,25 +1,68 @@
-user {{ nginx_user }};
+user {{ nginx_user }} {{ nginx_group }};
 worker_processes auto;
-error_log /var/log/nginx/error.log notice;
-pid /run/nginx.pid;
-
-events {
-    worker_connections 1024;
-}
-
+env TZ=UTC;
+pid /run/nginx-{{ item.name }}.pid;
+error_log /var/log/nginx/{{ item.name }}/error.log warn;
+events { worker_connections 1024; }
 http {
     include /etc/nginx/mime.types;
     default_type application/octet-stream;
-
-    # Structured log format consumed by prometheus-nginxlog-exporter.
-    # Normalized $route avoids high-cardinality Prometheus label explosion.
-    log_format lab_metrics '$remote_addr - $host "$route" "$request_method $request_uri $server_protocol" '
-                           '$status $body_bytes_sent $request_time "$http_x_request_id" "$http_user_agent"';
-
-    access_log /var/log/nginx/access.log lab_metrics;
-
+    client_body_temp_path /var/cache/nginx/{{ item.name }}/client;
+    proxy_temp_path /var/cache/nginx/{{ item.name }}/proxy;
+    map $http_x_request_id $chain_id {
+        default $request_id;
+        "~^[A-Za-z0-9._-]{1,64}$" $http_x_request_id;
+    }
+    map $request_uri $uri_path {
+        "~^([^?]*)" $1;
+        default $uri;
+    }
+    map $uri_path $route {
+        default unknown;
+        / /; /health /health; /login /login; /missing /missing;
+        ~^/api /api; ~^/admin /admin;
+        /fault /fault; /slow /slow;
+    }
+    map "$status:$upstream_status" $local_reason {
+        default response;
+        ~^2 success;
+        ~^400 bad_request;
+        ~^401 authentication_failed;
+        ~^403 access_denied;
+        ~^404 not_found;
+        ~^405 method_not_allowed;
+        ~^502 upstream_unavailable_or_bad_response;
+        ~^504 upstream_timeout;
+    }
+    map $upstream_http_x_lab_reason $reason {
+        "" $local_reason;
+        default $upstream_http_x_lab_reason;
+    }
+    log_format chain escape=json '{"timestamp":"$time_iso8601","host":"$host",'
+        '"server":"$server_name","uri_path":"$uri_path","http_method":"$request_method",'
+        '"http_status":$status,"src":"$remote_addr","client_ip":"{% if item.name == "front" %}$remote_addr{% else %}$http_x_forwarded_for{% endif %}",'
+        '"request_id":"$chain_id","upstream_addr":"$upstream_addr",'
+        '"upstream_status":"$upstream_status","upstream_response_time":"$upstream_response_time",'
+        '"duration_seconds":$request_time,"reason":"$reason",'
+        '"route":"$route","status":"$status","request_method":"$request_method",'
+        '"request_time":"$request_time","body_bytes_sent":"$body_bytes_sent"}';
+    access_log /var/log/nginx/{{ item.name }}/access.json chain;
     sendfile on;
-    keepalive_timeout 65;
-
-    include /etc/nginx/conf.d/*.conf;
+    keepalive_timeout 30;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 10s;
+    proxy_next_upstream off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Request-ID $chain_id;
+    proxy_set_header X-Forwarded-For {% if item.name == "front" %}$remote_addr{% else %}$http_x_forwarded_for{% endif %};
+    proxy_hide_header X-Request-ID;
+    proxy_hide_header X-Lab-Role;
+    proxy_hide_header X-Lab-Node;
+    proxy_hide_header X-Lab-Reason;
+    add_header X-Request-ID $chain_id always;
+    add_header X-Lab-Role {{ item.name }} always;
+    add_header X-Lab-Node {{ inventory_hostname }} always;
+    add_header X-Lab-Reason $reason always;
+    include /etc/nginx/{{ item.name }}/basic_status.conf;
+    include /etc/nginx/{{ item.name }}/vhosts.conf;
 }

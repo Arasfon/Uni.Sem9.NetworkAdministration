@@ -1,0 +1,23 @@
+upstream python_app { server 127.0.0.1:{{ nginx_backend_port }}; }
+{% for vhost in nginx_vhosts %}
+server {
+    listen 127.0.0.1:{{ nginx_back_port }}{% if loop.first %} default_server{% endif %};
+    server_name {{ vhost }};
+    root /var/www/lab;
+    location = / { try_files /index.html =404; }
+    location = /health {
+        default_type application/json;
+        return 200 '{"status":"ok","host":"{{ vhost }}"}';
+    }
+    location /api { proxy_pass http://python_app; }
+    location = /fault { proxy_pass http://python_app; }
+    location = /slow { proxy_pass http://python_app; }
+    location = /login {
+        default_type application/json;
+        if ($http_authorization != "Bearer valid-token") { return 401 '{"error":"unauthorized"}'; }
+        return 200 '{"status":"authenticated"}';
+    }
+    location /admin { return 403; }
+    location / { return 404; }
+}
+{% endfor %}
