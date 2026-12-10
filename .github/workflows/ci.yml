@@ -28,7 +28,9 @@ jobs:
         run: uv sync --frozen
 
       - name: Run ruff
-        run: uv run ruff check src tests ../tests ../scripts ../ansible/roles/nginx/files
+        run: |
+          uv run ruff check --config pyproject.toml src tests
+          uv run ruff check --config ../ruff.toml ../tests ../scripts ../ansible/roles/nginx/files
 
       - name: Run pytest
         run: uv run pytest tests ../tests

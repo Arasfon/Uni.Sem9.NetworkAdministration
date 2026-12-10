@@ -47,7 +47,8 @@ dashboards-check: dashboards ## Compile dashboards and validate generated JSON
 	done
 
 lint: ## Run linters across traffic, ansible, and infra
-	ruff check traffic/src traffic/tests tests scripts ansible/roles/nginx/files
+	cd traffic && uv run ruff check --config pyproject.toml src tests
+	cd traffic && uv run ruff check --config ../ruff.toml ../tests ../scripts ../ansible/roles/nginx/files
 	yamllint ansible .github
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/site.yml
 	tofu -chdir=infra fmt -check

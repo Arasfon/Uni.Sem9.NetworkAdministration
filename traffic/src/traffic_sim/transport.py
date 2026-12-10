@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from typing import Self
 
 import httpx
 
@@ -19,7 +20,7 @@ class HttpTransport:
         self._base_url = base_url.rstrip("/")
         self._client = httpx.AsyncClient(timeout=timeout_seconds, transport=transport)
 
-    async def __aenter__(self) -> HttpTransport:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
