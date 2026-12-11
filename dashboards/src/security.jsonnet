@@ -26,24 +26,26 @@ p.dashboard(
     ),
     p.statPanel(
       id=2,
-      title='Unknown / Missing Scans (404, 5m)',
+      title='Not Found (404, 5m)',
       expr='round(sum(increase(nginx_http_response_count_total{host=~"$host", status="404"}[5m])))',
       gridPos={ h: 4, w: 8, x: 8, y: 0 },
       thresholds=alertThresholds,
-    ),
+    ) + {
+      description: 'Missing pages, broken links and probing can all return 404. Compare the route and request log to investigate.',
+    },
     p.statPanel(
       id=3,
-      title='Upstream 5xx Faults (5m)',
+      title='Server Errors (5xx, 5m)',
       expr='round(sum(increase(nginx_http_response_count_total{host=~"$host", status=~"5.."}[5m])))',
       gridPos={ h: 4, w: 8, x: 16, y: 0 },
       thresholds=alertThresholds,
     ),
     p.multiTimeseriesPanel(
       id=4,
-      title='Auth Failures (401/403) vs Unknown-Route Scans (404)',
+      title='Auth Failures (401/403) vs Not Found (404)',
       targets=[
         p.target('A', 'sum by (host, route, status) (rate(nginx_http_response_count_total{host=~"$host", status=~"401|403"}[1m]))', '{{host}}{{route}} [{{status}}]'),
-        p.target('B', 'sum by (host, route) (rate(nginx_http_response_count_total{host=~"$host", status="404"}[1m]))', 'scan {{host}}{{route}} [404]'),
+        p.target('B', 'sum by (host, route) (rate(nginx_http_response_count_total{host=~"$host", status="404"}[1m]))', '{{host}}{{route}} [404]'),
       ],
       gridPos={ h: 8, w: 12, x: 0, y: 4 },
       unit='reqps',

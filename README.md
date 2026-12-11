@@ -189,6 +189,7 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 
 - The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
+- In **NGINX HTTP Diagnostics**, select the virtual host, route and HTTP status. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
 
 ---
 

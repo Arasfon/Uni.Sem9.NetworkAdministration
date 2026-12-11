@@ -74,9 +74,9 @@ p.dashboard(
       id=7,
       title='Response Latency (p50 / p95 / p99)',
       targets=[
-        p.target('A', 'histogram_quantile(0.50, sum by (le) (rate(nginx_http_response_time_seconds_bucket[1m])))', 'p50'),
-        p.target('B', 'histogram_quantile(0.95, sum by (le) (rate(nginx_http_response_time_seconds_bucket[1m])))', 'p95'),
-        p.target('C', 'histogram_quantile(0.99, sum by (le) (rate(nginx_http_response_time_seconds_bucket[1m])))', 'p99'),
+        p.target('A', 'histogram_quantile(0.50, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p50'),
+        p.target('B', 'histogram_quantile(0.95, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p95'),
+        p.target('C', 'histogram_quantile(0.99, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p99'),
       ],
       gridPos={ h: 8, w: 12, x: 12, y: 4 },
       unit='s',
