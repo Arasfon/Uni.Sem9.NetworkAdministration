@@ -178,7 +178,7 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 
 | Service | Address / Port | Scope | Notes |
 |---|---|---|---|
-| **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | Routes: `/`, `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, `/slow` |
+| **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | `app.lab/` serves the lab HTML page; routes also include `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, and `/slow` |
 | **NGINX `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
 | **`nginx-prometheus-exporter`** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
 | **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |

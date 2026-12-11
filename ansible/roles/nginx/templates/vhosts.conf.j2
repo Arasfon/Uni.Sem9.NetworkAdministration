@@ -7,8 +7,13 @@ server {
 
     location = / {
         set $route "/";
+        {% if vhost == 'app.lab' %}
+        root {{ nginx_web_root }};
+        try_files /index.html =404;
+        {% else %}
         default_type text/plain;
         return 200 "ok from {{ vhost }}\n";
+        {% endif %}
     }
 
     location = /health {
