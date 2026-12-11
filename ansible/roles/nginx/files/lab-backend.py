@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Minimal HTTP backend for /fault (5xx) and /slow (latency) NGINX locations."""
+"""Minimal HTTP backend for /fault (5xx) and /slow NGINX locations."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("LAB_BACKEND_PORT", "8080"))
@@ -18,8 +20,29 @@ class LabBackendHandler(BaseHTTPRequestHandler):
     _fault_index = 0
 
     def _send_json(self, status: int, payload: dict[str, object]) -> None:
+        supplied_id = self.headers.get("X-Request-ID", "")
+        request_id = (
+            supplied_id
+            if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", supplied_id)
+            else uuid4().hex
+        )
+        reason = str(payload.get("error", "success"))
+        print(
+            json.dumps(
+                {
+                    "request_id": request_id,
+                    "server": "lab-backend",
+                    "uri_path": urlparse(self.path).path,
+                    "http_method": self.command,
+                    "http_status": status,
+                    "reason": reason,
+                }
+            ),
+            flush=True,
+        )
         body = (json.dumps(payload) + "\n").encode("utf-8")
         self.send_response(status)
+        self.send_header("X-Request-ID", request_id)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

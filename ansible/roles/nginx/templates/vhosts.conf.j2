@@ -54,14 +54,14 @@ server {
         set $route "/fault";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/fault;
         proxy_set_header Host $host;
-        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location = /slow {
         set $route "/slow";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/slow;
         proxy_set_header Host $host;
-        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location / {

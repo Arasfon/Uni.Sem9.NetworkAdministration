@@ -11,10 +11,15 @@ http {
     include /etc/nginx/mime.types;
     default_type application/octet-stream;
 
+    map $http_x_request_id $lab_request_id {
+        default $request_id;
+        "~^[A-Za-z0-9._-]{1,64}$" $http_x_request_id;
+    }
+
     # Structured log format consumed by prometheus-nginxlog-exporter.
     # Normalized $route avoids high-cardinality Prometheus label explosion.
     log_format lab_metrics '$remote_addr - $host "$route" "$request_method $request_uri $server_protocol" '
-                           '$status $body_bytes_sent $request_time "$http_x_request_id" "$http_user_agent"';
+                           '$status $body_bytes_sent $request_time "$lab_request_id" "$http_user_agent"';
 
     access_log /var/log/nginx/access.log lab_metrics;
 
