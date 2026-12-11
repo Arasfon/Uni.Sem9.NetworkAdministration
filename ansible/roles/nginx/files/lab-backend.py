@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("LAB_BACKEND_PORT", "8080"))
@@ -18,8 +20,30 @@ class LabBackendHandler(BaseHTTPRequestHandler):
     _fault_index = 0
 
     def _send_json(self, status: int, payload: dict[str, object]) -> None:
+        supplied_id = self.headers.get("X-Request-ID", "")
+        request_id = (
+            supplied_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", supplied_id) else uuid4().hex
+        )
         body = (json.dumps(payload) + "\n").encode("utf-8")
+        # stdout is captured by systemd; flush each event for live journal inspection.
+        print(
+            json.dumps(
+                {
+                    "timestamp": time.time(),
+                    "request_id": request_id,
+                    "host": self.headers.get("Host", ""),
+                    "server": "lab-backend",
+                    "uri_path": urlparse(self.path).path,
+                    "http_method": self.command,
+                    "http_status": status,
+                    "src": self.client_address[0],
+                    "reason": payload.get("error", payload.get("status")),
+                }
+            ),
+            flush=True,
+        )
         self.send_response(status)
+        self.send_header("X-Request-ID", request_id)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

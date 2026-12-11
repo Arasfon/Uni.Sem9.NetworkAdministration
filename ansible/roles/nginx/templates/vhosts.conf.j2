@@ -3,6 +3,9 @@ server {
     listen 80{% if loop.first %} default_server{% endif %};
     server_name {{ vhost }};
 
+    add_header X-Request-ID $lab_request_id always;
+    proxy_hide_header X-Request-ID;
+
     set $route "unknown";
 
     location = / {
@@ -54,14 +57,14 @@ server {
         set $route "/fault";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/fault;
         proxy_set_header Host $host;
-        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location = /slow {
         set $route "/slow";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/slow;
         proxy_set_header Host $host;
-        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location / {
