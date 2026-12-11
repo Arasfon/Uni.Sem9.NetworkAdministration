@@ -69,7 +69,9 @@ def format_summary(events: list[RequestEvent]) -> str:
     scenario_part = ", ".join(f"{k}={v}" for k, v in sorted(by_scenario.items()))
     status_part = ", ".join(f"{k}={v}" for k, v in sorted(by_status.items()))
     responses = sum(e.actual_status is not None for e in events)
-    expected = sum(e.actual_status == e.expected_status for e in events if e.actual_status is not None)
+    expected = sum(
+        e.actual_status == e.expected_status for e in events if e.actual_status is not None
+    )
     errors = sum(e.error is not None for e in events)
     result_part = (
         f"\n  Expected responses: {expected}/{responses} | "
