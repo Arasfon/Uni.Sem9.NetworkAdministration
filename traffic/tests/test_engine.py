@@ -10,7 +10,7 @@ import pytest
 from traffic_sim.cli import main
 from traffic_sim.config import LimitsConfig, PhaseConfig, ProfileConfig, TargetConfig
 from traffic_sim.engine import run_profile
-from traffic_sim.events import format_summary
+from traffic_sim.events import RequestEvent, format_summary
 
 PROFILES_DIR = Path(__file__).resolve().parent.parent / "profiles"
 
@@ -130,3 +130,23 @@ def test_cli_list_validate_and_dry_run(capsys: pytest.CaptureFixture[str]) -> No
     output = capsys.readouterr().out
     assert "DRY" in output
     assert "Summary:" in output
+    assert "Expected responses:" not in output
+
+
+def test_summary_distinguishes_unexpected_responses_from_transport_errors() -> None:
+    def event(actual_status: int | None, error: str | None = None) -> RequestEvent:
+        return RequestEvent(
+            request_id="test",
+            scenario="normal",
+            purpose="test",
+            virtual_host="app.lab",
+            location="/",
+            method="GET",
+            expected_status=200,
+            actual_status=actual_status,
+            duration_ms=1.0,
+            error=error,
+        )
+
+    summary = format_summary([event(200), event(500), event(None, "ConnectError")])
+    assert "Expected responses: 1/2 | unexpected: 1 | transport errors: 1" in summary

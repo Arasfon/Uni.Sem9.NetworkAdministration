@@ -89,6 +89,7 @@
         that:
           - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
           - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
+          - "'route=\"/health\"' in nginxlog_exporter_metrics.content"
           - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
           - "'status=\"200\"' in nginxlog_exporter_metrics.content"
           - "'request_id=' not in nginxlog_exporter_metrics.content"
