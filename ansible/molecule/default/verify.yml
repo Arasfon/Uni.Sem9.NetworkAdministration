@@ -213,6 +213,26 @@
       loop_control:
         label: "{{ item.host }}{{ item.route }} -> {{ item.status }}"
 
+    - name: Check Prometheus loaded alerting rules
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/rules
+        return_content: true
+      register: prom_rules
+      retries: 10
+      delay: 1
+      until: "'nginx-lab' in prom_rules.content"
+
+    - name: Assert NGINX alerting rules are loaded
+      ansible.builtin.assert:
+        that:
+          - "'NginxDown' in prom_rules.content"
+          - "'NginxExporterDown' in prom_rules.content"
+          - "'NginxHigh5xxRatio' in prom_rules.content"
+          - "'NginxAuthFailureSpike' in prom_rules.content"
+          - "'NginxScannerActivity' in prom_rules.content"
+          - "'NginxHighLatencyP95' in prom_rules.content"
+          - "'nginx_http_response_time_seconds_hist_bucket' in prom_rules.content"
+
     - name: Wait for Grafana health endpoint
       ansible.builtin.uri:
         url: http://127.0.0.1:3000/api/health

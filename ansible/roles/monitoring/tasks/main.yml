@@ -10,6 +10,24 @@
     state: present
     update_cache: true
 
+- name: Ensure Prometheus rules directory exists
+  ansible.builtin.file:
+    path: "{{ monitoring_prometheus_rules_dir }}"
+    state: directory
+    owner: root
+    group: prometheus
+    mode: "0755"
+
+- name: Deploy Prometheus alerting rules
+  ansible.builtin.copy:
+    src: nginx-alerts.yml
+    dest: "{{ monitoring_prometheus_rules_dir }}/nginx-alerts.yml"
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: promtool check rules %s
+  notify: Restart prometheus
+
 - name: Deploy Prometheus configuration
   ansible.builtin.template:
     src: prometheus.yml.j2

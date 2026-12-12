@@ -185,6 +185,23 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 | **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` and `nginx-log` should be **`UP`** |
 | **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Admin: **`admin` / `admin`**, read-only: **`viewer` / `viewer-lab`** |
 
+### Prometheus Alerts
+
+Alerting rules live in `ansible/roles/monitoring/files/nginx-alerts.yml` (deployed to `/etc/prometheus/rules/`). Open **Alerts** in the Prometheus UI while running a profile from `client-B`:
+
+| Alert | Fires when | Triggered by |
+|---|---|---|
+| `NginxDown` / `NginxExporterDown` | `nginx_up == 0` or a scrape target is down | `systemctl stop nginx` on `server-A` |
+| `NginxHigh5xxRatio` | > 5% of responses are `5xx` for 1 min | `backend-failure` scenario |
+| `NginxAuthFailureSpike` | > 1 req/s of `401`/`403` for 30 s | `auth-failure` scenario (`attack.yaml`) |
+| `NginxScannerActivity` | > 1 req/s of `404` on unknown routes for 30 s | `scanner-attack` scenario (`attack.yaml`) |
+| `NginxHighLatencyP95` | p95 latency > 1 s for 1 min | `slow-backend` scenario |
+
+```bash
+make ssh HOST=a CMD='promtool check rules /etc/prometheus/rules/nginx-alerts.yml'
+make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
+```
+
 ### Grafana Notes
 
 - The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.

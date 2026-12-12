@@ -1,0 +1,68 @@
+---
+# Alerting rules for the NGINX lab.
+# They turn the dashboard signals into explicit states visible in
+# Prometheus UI -> Alerts: "nginx is down", "backend is failing",
+# "someone brute-forces /login", "someone scans unknown paths".
+groups:
+  - name: nginx-lab
+    rules:
+      - alert: NginxDown
+        expr: nginx_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "NGINX is down on {{ $labels.instance }}"
+          description: "nginx-prometheus-exporter cannot read stub_status (nginx_up == 0)."
+
+      - alert: NginxExporterDown
+        expr: up{job=~"nginx|nginx-log"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Exporter target {{ $labels.job }} is DOWN"
+          description: "Prometheus cannot scrape {{ $labels.instance }} (job={{ $labels.job }})."
+
+      - alert: NginxHigh5xxRatio
+        expr: |
+          sum by (host) (rate(nginx_http_response_count_total{status=~"5.."}[1m]))
+            /
+          sum by (host) (rate(nginx_http_response_count_total[1m]))
+            > 0.05
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of responses on {{ $labels.host }} are 5xx"
+          description: "Backend failure: 5xx ratio is {{ $value | humanizePercentage }}."
+
+      - alert: NginxAuthFailureSpike
+        expr: sum by (host) (rate(nginx_http_response_count_total{status=~"401|403"}[1m])) > 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Auth failure spike on {{ $labels.host }} (possible brute force)"
+          description: "{{ $value | humanize }} req/s answered with 401/403 over the last minute."
+
+      - alert: NginxScannerActivity
+        expr: sum by (host) (rate(nginx_http_response_count_total{status="404", route="unknown"}[1m])) > 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Path scanning detected on {{ $labels.host }}"
+          description: "{{ $value | humanize }} req/s hit unknown routes (404) over the last minute."
+
+      - alert: NginxHighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, host) (rate(nginx_http_response_time_seconds_hist_bucket[1m]))
+          ) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency on {{ $labels.host }} is above 1s"
+          description: "Current p95 response time: {{ $value | humanizeDuration }}."

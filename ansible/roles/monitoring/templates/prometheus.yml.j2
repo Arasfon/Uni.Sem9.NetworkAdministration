@@ -2,6 +2,9 @@ global:
   scrape_interval: {{ monitoring_prometheus_scrape_interval }}
   evaluation_interval: {{ monitoring_prometheus_scrape_interval }}
 
+rule_files:
+  - "{{ monitoring_prometheus_rules_dir }}/*.yml"
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
