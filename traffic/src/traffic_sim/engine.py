@@ -74,6 +74,7 @@ async def run_profile(
     transport: httpx.AsyncBaseTransport | None = None,
     stop_event: asyncio.Event | None = None,
     on_event: Callable[[RequestEvent], None] | None = None,
+    on_phase_start: Callable[[int], None] | None = None,
 ) -> list[RequestEvent]:
     validate_profile_scenarios(profile)
     logger = EventLogger(jsonl_path=jsonl_path, on_event=on_event)
@@ -124,10 +125,12 @@ async def run_profile(
                     logger.emit(event)
                     events.append(event)
 
-            for phase in profile.phases:
+            for index, phase in enumerate(profile.phases):
                 if active_stop.is_set():
                     break
 
+                if on_phase_start is not None:
+                    on_phase_start(index)
                 interval = 1.0 / phase.rps
                 deadline = loop.time() + phase.duration_seconds
                 tasks: list[asyncio.Task[None]] = []
