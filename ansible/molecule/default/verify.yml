@@ -192,6 +192,39 @@
           - "'nginx-diagnostics' in grafana_dashboards.content"
           - "'nginx-security' in grafana_dashboards.content"
 
+    - name: Check Grafana viewer user can log in
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/user/orgs
+        user: viewer
+        password: viewer-lab
+        force_basic_auth: true
+        return_content: true
+      register: grafana_viewer_orgs
+
+    - name: Assert viewer user has the Viewer role
+      ansible.builtin.assert:
+        that:
+          - "'\"role\":\"Viewer\"' in grafana_viewer_orgs.content"
+
+    - name: Check viewer user cannot create dashboards (read-only)
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/dashboards/db
+        method: POST
+        user: viewer
+        password: viewer-lab
+        force_basic_auth: true
+        body_format: json
+        body:
+          dashboard:
+            title: should-not-exist
+          overwrite: false
+        status_code: 403
+
+    - name: Check anonymous access is disabled
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/api/search
+        status_code: 401
+
     - name: Verify traffic-simulator CLI validates demo_full profile
       ansible.builtin.command:
         cmd: /usr/local/bin/traffic-simulator validate /opt/traffic-simulator/profiles/demo_full.yaml
