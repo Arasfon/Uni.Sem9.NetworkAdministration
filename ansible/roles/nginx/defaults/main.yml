@@ -4,6 +4,7 @@ nginx_group: nginx
 nginx_stub_status_port: 7443
 nginx_backend_port: 8080
 nginx_backend_dir: /opt/lab-backend
+nginx_web_root: /var/www/lab
 nginx_vhosts:
   - app.lab
   - api.lab
