@@ -1,0 +1,19 @@
+name: proxy_chain
+description: Trace healthy and failing requests through nginx-front, nginx-back, and Python
+target:
+  base_url: http://192.168.150.10
+  allowed_hosts:
+    - app.lab
+    - api.lab
+  allowlist:
+    - 192.168.150.10
+    - 127.0.0.1
+limits:
+  max_rps: 5
+  max_concurrency: 5
+  max_duration_seconds: 60
+phases:
+  - name: trace-proxy-chain
+    scenario: proxy-chain
+    duration_seconds: 30
+    rps: 2
