@@ -112,15 +112,20 @@
     group: root
     mode: "0755"
 
-- name: Configure Grafana listen port via systemd drop-in
+- name: Configure Grafana port and accounts via systemd drop-in
   ansible.builtin.copy:
     dest: /etc/systemd/system/grafana-server.service.d/override.conf
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
     content: |
       [Service]
       Environment="GF_SERVER_HTTP_PORT={{ monitoring_grafana_port }}"
+      Environment="GF_SECURITY_ADMIN_USER={{ monitoring_grafana_admin_user }}"
+      Environment="GF_SECURITY_ADMIN_PASSWORD={{ monitoring_grafana_admin_password }}"
+      Environment="GF_USERS_ALLOW_SIGN_UP={{ monitoring_grafana_allow_sign_up | lower }}"
+      Environment="GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer"
+      Environment="GF_AUTH_ANONYMOUS_ENABLED=false"
   notify: Restart grafana-server
 
 - name: Ensure grafana-server service is enabled and running
@@ -129,3 +134,44 @@
     enabled: true
     state: started
     daemon_reload: true
+
+- name: Apply pending Grafana restarts before using its API
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ monitoring_grafana_port }}/api/health"
+    status_code: 200
+  register: monitoring_grafana_health
+  retries: 30
+  delay: 2
+  until: monitoring_grafana_health.status == 200
+
+- name: Look up Grafana read-only user
+  ansible.builtin.uri:
+    url: >-
+      http://127.0.0.1:{{ monitoring_grafana_port }}/api/users/lookup?loginOrEmail={{ monitoring_grafana_viewer_user }}
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: monitoring_grafana_viewer_lookup
+  no_log: true
+
+- name: Create Grafana read-only user (role Viewer)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ monitoring_grafana_port }}/api/admin/users"
+    method: POST
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: Lab Viewer
+      login: "{{ monitoring_grafana_viewer_user }}"
+      email: "{{ monitoring_grafana_viewer_user }}@lab.local"
+      password: "{{ monitoring_grafana_viewer_password }}"
+    status_code: 200
+  when: monitoring_grafana_viewer_lookup.status == 404
+  changed_when: true
+  no_log: true
