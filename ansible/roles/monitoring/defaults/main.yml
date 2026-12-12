@@ -8,6 +8,13 @@ monitoring_nginx_role: nginx-front
 
 monitoring_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
 monitoring_grafana_port: 3000
+# Grafana accounts (override with -e or ansible-vault for anything beyond the lab).
+# NOTE: the admin password is applied only when Grafana initialises its DB (first start).
+monitoring_grafana_admin_user: admin
+monitoring_grafana_admin_password: admin
+monitoring_grafana_allow_sign_up: false
+monitoring_grafana_viewer_user: viewer
+monitoring_grafana_viewer_password: viewer-lab
 monitoring_grafana_version: "13.3.2"
 monitoring_grafana_deb_url: >-
   https://dl.grafana.com/oss/release/grafana_{{ monitoring_grafana_version }}_{{ monitoring_arch }}.deb

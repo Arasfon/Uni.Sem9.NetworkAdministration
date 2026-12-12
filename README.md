@@ -183,11 +183,16 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 | **`nginx-prometheus-exporter`** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
 | **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |
 | **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` and `nginx-log` should be **`UP`** |
-| **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Default login: **`admin` / `admin`** |
+| **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Admin: **`admin` / `admin`**, read-only: **`viewer` / `viewer-lab`** |
 
 ### Grafana Notes
 
 - The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
+- Accounts and permissions (`ansible/roles/monitoring/defaults/main.yml`):
+  - `admin` (Admin) — full access; can edit dashboards and datasources.
+  - `viewer` (Viewer) — can open dashboards and Explore, but cannot save or create anything (the API returns `403`).
+  - Self sign-up and anonymous access are disabled; new users get the `Viewer` role by default.
+  - Override passwords at deploy time: `make deploy` → `ansible-playbook ... -e monitoring_grafana_admin_password=S3cret -e monitoring_grafana_viewer_password=S3cret2`. The admin password is applied only on Grafana's first start; on an existing install change it in the UI or with `sudo grafana cli admin reset-admin-password <new>`.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
 
 ---
