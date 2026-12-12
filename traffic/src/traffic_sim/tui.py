@@ -56,6 +56,10 @@ class TrafficApp(App[None]):
     Horizontal { height: 3; }
     Select { width: 2fr; margin-right: 1; }
     Input { width: 3fr; }
+    #profile > SelectCurrent, #jsonl {
+        border-title-color: $text;
+        border-title-style: bold;
+    }
     #target { color: $accent; padding: 0 1; }
     DataTable { height: auto; min-height: 4; max-height: 38vh; border: round $primary; }
     #actions { height: 1; }
