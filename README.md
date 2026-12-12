@@ -224,6 +224,43 @@ Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and
 
 ## 6. Testing & Linting
 
+### Request correlation between nginx and Python
+
+Nginx preserves a valid `X-Request-ID` (1–64 letters, digits, underscores or
+hyphens), or generates one when absent or invalid. It forwards the ID to
+Python for `/fault` and `/slow`, and returns exactly one `X-Request-ID` header
+to the client, including on 4xx/5xx responses.
+
+Nginx writes `/var/log/nginx/requests.json.log` with the ID, `host`, `server`,
+`uri_path`, `http_method`, `http_status`, `src`, `upstream_addr`,
+`upstream_status` and `upstream_response_time`. The existing metrics log
+keeps its format, with the same resolved ID in the request ID field.
+Request IDs are not Prometheus labels.
+
+Python writes a JSON event to stdout for every GET response, with the same
+ID, route, status and `reason`. For `/fault`, the reason is
+`simulated_backend_failure`. Its events appear in the `lab-backend` journal.
+Both new JSON logs omit query parameters and authorization headers.
+
+After deploying the nginx role, run on server-A:
+
+```bash
+curl -i -H 'Host: api.lab' -H 'X-Request-ID: demo-500' \
+  'http://127.0.0.1/fault?code=500'
+sudo grep demo-500 /var/log/nginx/requests.json.log
+journalctl -u lab-backend --since '5 minutes ago' -o cat | grep demo-500
+```
+
+The response and both log entries must share `demo-500` and status `500`;
+the nginx event also identifies the Python upstream. Repeat without the
+ID header to see a generated ID. Direct backend access on port 8080 also
+supports ID validation and generation.
+
+Python HTTP tests: `cd traffic && uv run pytest tests/test_backend_logging.py`.
+`make molecule` additionally checks nginx/backend correlation for supplied,
+missing and invalid IDs, including a local nginx 404 response.
+Collecting these JSON events into Grafana is a separate change.
+
 ### With `make` (Linux / WSL2 / macOS)
 
 ```bash
