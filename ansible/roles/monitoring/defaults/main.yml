@@ -1,6 +1,7 @@
 ---
 monitoring_prometheus_port: 9090
 monitoring_prometheus_scrape_interval: 5s
+monitoring_prometheus_rules_dir: /etc/prometheus/rules
 monitoring_nginx_exporter_target: 127.0.0.1:9113
 monitoring_nginxlog_exporter_target: 127.0.0.1:4040
 
