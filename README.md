@@ -194,6 +194,7 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
   - Self sign-up and anonymous access are disabled; new users get the `Viewer` role by default.
   - Override passwords at deploy time: `make deploy` → `ansible-playbook ... -e monitoring_grafana_admin_password=S3cret -e monitoring_grafana_viewer_password=S3cret2`. The admin password is applied only on Grafana's first start; on an existing install change it in the UI or with `sudo grafana cli admin reset-admin-password <new>`.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
+- In **NGINX HTTP Diagnostics**, select the virtual host, route and HTTP status. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
 
 ---
 
