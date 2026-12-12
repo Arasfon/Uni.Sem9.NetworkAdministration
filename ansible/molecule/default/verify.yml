@@ -95,11 +95,88 @@
       delay: 1
       until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
 
-    - name: Assert prometheus-nginxlog-exporter excludes per-request labels
+    - name: Assert prometheus-nginxlog-exporter reports HTTP responses with expected labels
       ansible.builtin.assert:
         that:
+          - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
+          - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
+          - "'route=\"/health\"' in nginxlog_exporter_metrics.content"
+          - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
+          - "'status=\"200\"' in nginxlog_exporter_metrics.content"
           - "'request_id=' not in nginxlog_exporter_metrics.content"
           - "'remote_addr=' not in nginxlog_exporter_metrics.content"
+
+    - name: Verify request IDs across nginx responses and backend logs
+      ansible.builtin.command:
+        argv: [python3, -]
+        stdin: |
+          import json
+          import re
+          import subprocess
+          import time
+          import uuid
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          cases = [
+              ("/fault?code=500", 500, "trace-" + uuid.uuid4().hex),
+              ("/slow?delay=0.05", 200, None),
+              ("/fault?code=503", 503, "invalid id"),
+              ("/missing", 404, None),
+          ]
+          for path, status, supplied_id in cases:
+              headers = {"Host": "api.lab"}
+              if supplied_id is not None:
+                  headers["X-Request-ID"] = supplied_id
+              try:
+                  response = urlopen(Request("http://127.0.0.1" + path, headers=headers), timeout=5)
+              except HTTPError as exc:
+                  response = exc
+              with response:
+                  response.read()
+                  assert response.status == status
+                  ids = response.headers.get_all("X-Request-ID")
+                  assert ids and len(ids) == 1, ids
+                  request_id = ids[0]
+              if supplied_id and supplied_id.startswith("trace-"):
+                  assert request_id == supplied_id
+              else:
+                  assert re.fullmatch(r"[a-f0-9]{32}", request_id), request_id
+              for attempt in range(20):
+                  events = [json.loads(line) for line in
+                            Path("/var/log/nginx/requests.json.log").read_text().splitlines()]
+                  matches = [event for event in events if event["request_id"] == request_id]
+                  if matches:
+                      break
+                  time.sleep(0.1)
+              assert len(matches) == 1, request_id
+              event = matches[0]
+              assert event["http_status"] == status
+              assert event["host"] == event["server"] == "api.lab"
+              assert event["uri_path"] == path.split("?")[0]
+              assert event["http_method"] == "GET"
+              assert event["src"] == "127.0.0.1"
+              if path.startswith(("/fault", "/slow")):
+                  assert event["upstream_addr"]
+                  assert event["upstream_status"] == str(status)
+                  assert float(event["upstream_response_time"]) >= 0
+                  for attempt in range(20):
+                      journal = subprocess.check_output(
+                          ["journalctl", "-u", "lab-backend", "--since", "5 minutes ago",
+                           "-o", "cat", "--no-pager"], text=True)
+                      logs = [json.loads(line) for line in journal.splitlines()
+                              if line.startswith("{")]
+                      matches = [row for row in logs if row.get("request_id") == request_id]
+                      if matches:
+                          break
+                      time.sleep(0.1)
+                  assert len(matches) == 1, request_id
+                  assert matches[0]["http_status"] == status
+                  assert matches[0]["reason"] == (
+                      "simulated_backend_failure" if status >= 500 else "slow_ok")
+          print("Request correlation: 4 scenarios passed")
+      changed_when: false
 
     - name: Wait for Prometheus readiness endpoint
       ansible.builtin.uri:
