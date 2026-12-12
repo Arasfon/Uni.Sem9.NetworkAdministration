@@ -40,10 +40,13 @@
     - uv.lock
     - src
     - profiles
+  register: traffic_client_project_files
 
 - name: Sync traffic-simulator environment with uv
   ansible.builtin.command:
-    cmd: /usr/local/bin/uv sync --frozen --no-editable
+    cmd: >-
+      /usr/local/bin/uv sync --frozen --no-editable
+      {{ '--reinstall-package traffic-simulator' if traffic_client_project_files.changed else '' }}
     chdir: "{{ traffic_client_install_dir }}"
   environment:
     PYTHONDONTWRITEBYTECODE: "1"

@@ -8,6 +8,7 @@ from pathlib import Path
 from traffic_sim.config import load_profile
 from traffic_sim.engine import run_profile, validate_profile_scenarios
 from traffic_sim.events import format_summary
+from traffic_sim.rate_limit import run_rate_limit
 from traffic_sim.registry import list_scenarios
 
 
@@ -19,6 +20,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("list", help="List available traffic scenarios")
+
+    limit_p = sub.add_parser("rate-limit", help="Request the limited API and retry once on 429")
+    limit_p.add_argument("profile", type=Path, help="Profile supplying the target and limits")
+    limit_p.add_argument("--jsonl", type=Path, help="Optional path for JSONL output")
 
     val_p = sub.add_parser("validate", help="Validate a YAML profile and its safety limits")
     val_p.add_argument("profile", type=Path, help="Path to YAML profile")
@@ -38,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
         for name, scenario in list_scenarios().items():
             print(f"{name:20s} {scenario.description}")
         return 0
+
+    if args.command == "rate-limit":
+        return asyncio.run(run_rate_limit(load_profile(args.profile), args.jsonl))
 
     if args.command == "validate":
         profile = load_profile(args.profile)
