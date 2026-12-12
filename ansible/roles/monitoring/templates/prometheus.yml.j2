@@ -12,8 +12,14 @@ scrape_configs:
     static_configs:
       - targets:
           - "{{ monitoring_nginx_exporter_target }}"
+        labels:
+          node: {{ monitoring_nginx_node | tojson }}
+          role: {{ monitoring_nginx_role | tojson }}
 
   - job_name: nginx-log
     static_configs:
       - targets:
           - "{{ monitoring_nginxlog_exporter_target }}"
+        labels:
+          node: {{ monitoring_nginx_node | tojson }}
+          role: {{ monitoring_nginx_role | tojson }}

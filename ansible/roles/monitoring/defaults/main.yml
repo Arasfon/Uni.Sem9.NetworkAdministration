@@ -3,6 +3,8 @@ monitoring_prometheus_port: 9090
 monitoring_prometheus_scrape_interval: 5s
 monitoring_nginx_exporter_target: 127.0.0.1:9113
 monitoring_nginxlog_exporter_target: 127.0.0.1:4040
+monitoring_nginx_node: "{{ inventory_hostname }}"
+monitoring_nginx_role: nginx-front
 
 monitoring_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
 monitoring_grafana_port: 3000
