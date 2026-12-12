@@ -7,7 +7,7 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 - `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task wrappers (`up`, `deploy`, `ssh`, `down`, `lint`, `test`, `molecule`, `dashboards`, `dashboards-check`).
 - `infra/` — OpenTofu (`dmacvicar/libvirt`) configuration for `server-A` and `client-B` on Linux, plus `infra/vagrant/` for Windows/macOS.
 - `ansible/` — Playbook (`site.yml`), inventory template (`inventory.example.ini`), Molecule Docker tests (`molecule/default/`), and 4 roles: `nginx`, `exporters`, `monitoring`, `traffic_client`.
-- `traffic/` — Cross-platform Python 3.15+ (`uv`, `httpx`, `asyncio`) traffic simulator with modular `scenarios/`, YAML `profiles/`, and `tests/`.
+- `traffic/` — Cross-platform Python 3.15+ traffic simulator with a Click CLI, a Textual terminal UI, modular `scenarios/`, YAML `profiles/`, and `tests/`.
 - `dashboards/` — Jsonnet sources (`lib/panels.libsonnet`, `src/*.jsonnet`) compiled via `make dashboards` into `generated/*.json` (gitignored).
 - `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible` + Molecule, `dashboards`, `infra`).
 
@@ -217,9 +217,32 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 
 ## 5. Running the Traffic Simulator
 
+### Interactive terminal (Textual)
+
+Run `traffic-simulator tui` on `client-B` or `uv run traffic-simulator tui` from
+the local `traffic/` directory. The UI opens with `normal.yaml` selected and
+waits for you to start a run. Use `traffic-simulator tui --profiles-dir ~/profiles`
+to browse your own `.yaml` and `.yml` files.
+
+1. Select a profile with the mouse or use Tab, Enter and the arrow keys. The UI
+   validates it and displays the target, hosts, phases, durations and request rates.
+   Press **F1** to browse the available scenarios and **Esc** to return.
+2. Optionally enter a JSONL file path. Both preview and live runs append events
+   to this file, so use separate files if you want to keep them apart.
+3. Use **Preview** (**F5**) to sample up to five requests per phase without
+   sending HTTP traffic. Choose **Start live** to send requests to the displayed
+   target using the same profile limits as the CLI.
+4. Follow the request log and counters. **Stop** (**F8**) stops scheduling requests
+   and waits for in-flight requests to finish. **Ctrl+Q** stops and exits.
+
+### Command line (Click)
+
 On `client-B` (`make ssh HOST=b`):
 
 ```bash
+# Show commands and options
+traffic-simulator --help
+
 # List available scenarios
 traffic-simulator list
 

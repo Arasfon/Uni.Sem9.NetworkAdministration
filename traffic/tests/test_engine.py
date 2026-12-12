@@ -115,6 +115,32 @@ async def test_engine_honors_stop_event_for_graceful_shutdown() -> None:
     assert events == []
 
 
+async def test_stop_skips_queued_requests_and_preserves_in_flight_response(capsys) -> None:
+    stop = asyncio.Event()
+    observed = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        # While the only slot is occupied, other requests queue behind it.
+        await asyncio.sleep(0.1)
+        stop.set()
+        return httpx.Response(200)
+
+    profile = _make_profile(
+        [PhaseConfig(name="p1", scenario="normal", duration_seconds=1, rps=50)],
+        max_concurrency=1,
+    )
+    events = await run_profile(
+        profile,
+        transport=httpx.MockTransport(handler),
+        stop_event=stop,
+        on_event=observed.append,
+    )
+    assert len(events) == 1
+    assert events[0].actual_status == 200
+    assert observed == events
+    assert not capsys.readouterr().out
+
+
 def test_cli_list_validate_and_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["list"]) == 0
     listed = capsys.readouterr().out
