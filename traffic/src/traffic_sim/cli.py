@@ -13,9 +13,12 @@ from traffic_sim.registry import list_scenarios
 PROFILE = click.Path(exists=True, dir_okay=False, readable=True, path_type=Path)
 
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
-def cli() -> None:
-    """Simulate HTTP traffic for the NGINX lab."""
+@click.group(invoke_without_command=True, context_settings={"help_option_names": ["-h", "--help"]})
+@click.pass_context
+def cli(ctx: click.Context) -> None:
+    """Simulate HTTP traffic for the NGINX lab. Run without arguments to open the TUI."""
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(tui)
 
 
 @cli.command("list")

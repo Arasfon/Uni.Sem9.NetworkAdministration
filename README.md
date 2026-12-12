@@ -219,9 +219,10 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 
 ### Interactive terminal (Textual)
 
-Run `traffic-simulator tui` on `client-B` or `uv run traffic-simulator tui` from
-the local `traffic/` directory. The UI opens with `normal.yaml` selected and
-waits for you to start a run. Use `traffic-simulator tui --profiles-dir ~/profiles`
+Run `traffic-simulator` on `client-B` or `uv run traffic-simulator` from the local
+`traffic/` directory. With no arguments, the simulator opens the TUI with
+`normal.yaml` selected and waits for you to start a run. The explicit
+`traffic-simulator tui` command still works. Use `traffic-simulator tui --profiles-dir ~/profiles`
 to browse your own `.yaml` and `.yml` files.
 
 1. Select a profile in the sidebar with the arrow keys or mouse. In terminals

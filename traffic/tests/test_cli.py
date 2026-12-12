@@ -61,6 +61,19 @@ def test_cli_rejects_bad_profiles(
     assert "Traceback" not in error
 
 
+def test_no_arguments_open_the_same_tui_as_explicit_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launches = []
+    monkeypatch.setattr(TrafficApp, "run", lambda app: launches.append(app.profiles))
+
+    assert main([]) == 0
+    assert main(["tui"]) == 0
+    assert len(launches) == 2
+    assert launches[0] == launches[1]
+    assert launches[0][0].name == "normal.yaml"
+
+
 def test_tui_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = CliRunner()
     args = ["tui", "--profiles-dir", str(tmp_path)]
