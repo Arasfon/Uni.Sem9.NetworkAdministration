@@ -58,7 +58,7 @@ groups:
       - alert: NginxHighLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (le, host) (rate(nginx_http_response_time_seconds_bucket[1m]))
+            sum by (le, host) (rate(nginx_http_response_time_seconds_hist_bucket[1m]))
           ) > 1
         for: 1m
         labels:

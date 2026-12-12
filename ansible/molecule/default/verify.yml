@@ -163,9 +163,12 @@
       ansible.builtin.assert:
         that:
           - "'NginxDown' in prom_rules.content"
+          - "'NginxExporterDown' in prom_rules.content"
           - "'NginxHigh5xxRatio' in prom_rules.content"
           - "'NginxAuthFailureSpike' in prom_rules.content"
           - "'NginxScannerActivity' in prom_rules.content"
+          - "'NginxHighLatencyP95' in prom_rules.content"
+          - "'nginx_http_response_time_seconds_hist_bucket' in prom_rules.content"
 
     - name: Wait for Grafana health endpoint
       ansible.builtin.uri:
