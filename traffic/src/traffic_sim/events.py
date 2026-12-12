@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,26 +28,41 @@ class RequestEvent:
             self.timestamp = datetime.now(UTC).isoformat()
 
 
+def format_event(event: RequestEvent) -> str:
+    if event.error:
+        status_str = f"ERR({event.error})"
+    elif event.actual_status is None:
+        status_str = "DRY"
+    else:
+        status_str = str(event.actual_status)
+
+    phase_prefix = f"{event.phase}/" if event.phase else ""
+    return (
+        f"[{phase_prefix}{event.scenario}] {event.method} "
+        f"http://{event.virtual_host}{event.location} -> {status_str} "
+        f"(expected {event.expected_status}, {event.duration_ms:.1f}ms) | {event.purpose}"
+    )
+
+
 class EventLogger:
-    def __init__(self, jsonl_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        jsonl_path: Path | None = None,
+        on_event: Callable[[RequestEvent], None] | None = None,
+    ) -> None:
         self._jsonl_path = jsonl_path
+        self._on_event = on_event
         if self._jsonl_path is not None:
             self._jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+            # Fail before sending traffic if the destination isn't writable.
+            with self._jsonl_path.open("a", encoding="utf-8"):
+                pass
 
     def emit(self, event: RequestEvent) -> None:
-        if event.error:
-            status_str = f"ERR({event.error})"
-        elif event.actual_status is None:
-            status_str = "DRY"
+        if self._on_event is None:
+            print(format_event(event))
         else:
-            status_str = str(event.actual_status)
-
-        phase_prefix = f"{event.phase}/" if event.phase else ""
-        print(
-            f"[{phase_prefix}{event.scenario}] {event.method} "
-            f"http://{event.virtual_host}{event.location} -> {status_str} "
-            f"(expected {event.expected_status}, {event.duration_ms:.1f}ms) | {event.purpose}"
-        )
+            self._on_event(event)
         if self._jsonl_path is not None:
             with self._jsonl_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(asdict(event)) + "\n")

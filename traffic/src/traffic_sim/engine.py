@@ -4,16 +4,28 @@ import asyncio
 import random
 import signal
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+import yaml
 
-from traffic_sim.config import PhaseConfig, ProfileConfig
+from traffic_sim.config import PhaseConfig, ProfileConfig, load_profile
 from traffic_sim.events import EventLogger, RequestEvent
 from traffic_sim.registry import PlannedRequest, get_scenario
 from traffic_sim.transport import HttpTransport
 
 DRY_RUN_MAX_PER_PHASE = 5
+
+
+def load_checked_profile(path: Path) -> ProfileConfig:
+    """Load a user-selected file and check every referenced scenario."""
+    try:
+        profile = load_profile(path)
+        validate_profile_scenarios(profile)
+    except (OSError, KeyError, yaml.YAMLError) as exc:
+        raise ValueError(str(exc)) from exc
+    return profile
 
 
 def validate_profile_scenarios(profile: ProfileConfig) -> None:
@@ -61,9 +73,11 @@ async def run_profile(
     jsonl_path: Path | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     stop_event: asyncio.Event | None = None,
+    on_event: Callable[[RequestEvent], None] | None = None,
+    on_phase_start: Callable[[int], None] | None = None,
 ) -> list[RequestEvent]:
     validate_profile_scenarios(profile)
-    logger = EventLogger(jsonl_path=jsonl_path)
+    logger = EventLogger(jsonl_path=jsonl_path, on_event=on_event)
     events: list[RequestEvent] = []
 
     if dry_run:
@@ -105,14 +119,18 @@ async def run_profile(
                 planned: PlannedRequest,
             ) -> None:
                 async with semaphore:
+                    if active_stop.is_set():
+                        return
                     event = await http.send(scenario_name, planned, phase_name=phase_name)
                     logger.emit(event)
                     events.append(event)
 
-            for phase in profile.phases:
+            for index, phase in enumerate(profile.phases):
                 if active_stop.is_set():
                     break
 
+                if on_phase_start is not None:
+                    on_phase_start(index)
                 interval = 1.0 / phase.rps
                 deadline = loop.time() + phase.duration_seconds
                 tasks: list[asyncio.Task[None]] = []
