@@ -136,6 +136,7 @@
               with response:
                   response.read()
                   assert response.status == status
+                  assert "X-Lab-Origin" not in response.headers
                   ids = response.headers.get_all("X-Request-ID")
                   assert ids and len(ids) == 1, ids
                   request_id = ids[0]
