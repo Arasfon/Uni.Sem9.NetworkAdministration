@@ -93,7 +93,7 @@
       register: nginxlog_exporter_metrics
       retries: 10
       delay: 1
-      until: "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
+      until: "'origin=\"python-api\"' in nginxlog_exporter_metrics.content"
 
     - name: Assert prometheus-nginxlog-exporter reports HTTP responses with expected labels
       ansible.builtin.assert:
@@ -103,6 +103,7 @@
           - "'route=\"/health\"' in nginxlog_exporter_metrics.content"
           - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
           - "'status=\"200\"' in nginxlog_exporter_metrics.content"
+          - "'origin=\"nginx-front\"' in nginxlog_exporter_metrics.content"
           - "'request_id=' not in nginxlog_exporter_metrics.content"
           - "'remote_addr=' not in nginxlog_exporter_metrics.content"
 
@@ -126,7 +127,7 @@
               ("/missing", 404, None),
           ]
           for path, status, supplied_id in cases:
-              headers = {"Host": "api.lab"}
+              headers = {"Host": "api.lab", "X-Lab-Origin": "spoofed"}
               if supplied_id is not None:
                   headers["X-Request-ID"] = supplied_id
               try:
@@ -159,6 +160,7 @@
               assert event["http_method"] == "GET"
               assert event["src"] == "127.0.0.1"
               if path.startswith(("/fault", "/slow")):
+                  assert event["origin"] == "python-api"
                   assert event["upstream_addr"]
                   assert event["upstream_status"] == str(status)
                   assert float(event["upstream_response_time"]) >= 0
@@ -176,6 +178,8 @@
                   assert matches[0]["http_status"] == status
                   assert matches[0]["reason"] == (
                       "simulated_backend_failure" if status >= 500 else "slow_ok")
+              else:
+                  assert event["origin"] == "nginx-front"
           print("Request correlation: 4 scenarios passed")
       changed_when: false
 
