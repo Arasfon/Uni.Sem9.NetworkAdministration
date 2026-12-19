@@ -3,7 +3,7 @@
 import importlib
 import pkgutil
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol
 
 
 @dataclass(slots=True)
@@ -14,6 +14,8 @@ class PlannedRequest:
     purpose: str
     expected_status: int
     headers: dict[str, str] = field(default_factory=dict)
+    # Scenario identity for lab metrics only, never an authentication credential.
+    client: Literal["operator", "partner", "other"] = "other"
 
 
 class Scenario(Protocol):
