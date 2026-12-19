@@ -29,7 +29,7 @@ def generate_report(input_path: Path, output_path: Path) -> None:
             event = json.loads(line)
 
             # Skip dry-run events.
-            if event["actual_status"] is None and not event["error"]:
+            if event["actual_status"] is None and not event.get("error"):
                 continue
 
             groups[event["scenario"]].append(event)
@@ -64,7 +64,7 @@ def generate_report(input_path: Path, output_path: Path) -> None:
             )
 
             errors = sum(
-                event["actual_status"] is None and bool(event["error"])
+                event["actual_status"] is None and bool(event.get("error"))
                 for event in events
             )
 

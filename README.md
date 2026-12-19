@@ -7,7 +7,7 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 - `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task wrappers (`up`, `deploy`, `ssh`, `down`, `lint`, `test`, `molecule`, `dashboards`, `dashboards-check`).
 - `infra/` — OpenTofu (`dmacvicar/libvirt`) configuration for `server-A` and `client-B` on Linux, plus `infra/vagrant/` for Windows/macOS.
 - `ansible/` — Playbook (`site.yml`), inventory template (`inventory.example.ini`), Molecule Docker tests (`molecule/default/`), and 4 roles: `nginx`, `exporters`, `monitoring`, `traffic_client`.
-- `traffic/` — Cross-platform Python 3.15+ (`uv`, `httpx`, `asyncio`) traffic simulator with modular `scenarios/`, YAML `profiles/`, and `tests/`.
+- `traffic/` — Cross-platform Python 3.15+ traffic simulator with a Click CLI, a Textual terminal UI, modular `scenarios/`, YAML `profiles/`, and `tests/`.
 - `dashboards/` — Jsonnet sources (`lib/panels.libsonnet`, `src/*.jsonnet`) compiled via `make dashboards` into `generated/*.json` (gitignored).
 - `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible` + Molecule, `dashboards`, `infra`).
 
@@ -218,9 +218,41 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 
 ## 5. Running the Traffic Simulator
 
+### Interactive terminal (Textual)
+
+Run `traffic-simulator` on `client-B` or `uv run traffic-simulator` from the local
+`traffic/` directory. With no arguments, the simulator opens the TUI with
+`normal.yaml` selected and waits for you to start a run. The explicit
+`traffic-simulator tui` command still works. Use `traffic-simulator tui --profiles-dir ~/profiles`
+to browse your own `.yaml` and `.yml` files.
+
+1. Select a profile in the sidebar with the arrow keys or mouse. In terminals
+   narrower than 100 columns, use the **Profile** dropdown. Review the target,
+   phase plan and limits. **F1** opens the scenario list and **Esc** closes it.
+2. To save events, enable **Save JSONL**. Leave the path blank to create a
+   timestamped `traffic-preview-*.jsonl` or `traffic-run-*.jsonl` file in the
+   current directory. A custom path appends to that file on every run.
+3. Use **Preview** (**F5**) to sample up to five requests per phase offline.
+   The preview counts expected HTTP codes. **Start live** sends requests to
+   the displayed target using the same limits as the CLI.
+4. Follow the active phase (▶), completed phases (✓), elapsed time and estimated
+   time left. The estimate uses scheduled phase durations. Slow responses can
+   extend a run. **Stop** (**F8**) skips queued requests and waits for in-flight
+   requests to finish. The interrupted phase is marked ■. **Ctrl+Q** stops and exits.
+
+The live counters show the request total, HTTP status classes and average duration
+in milliseconds. **Unexpected** counts responses that differ from the scenario's
+expected status. **Errors** counts transport failures without an HTTP response.
+For example, an expected 503 increments **5xx** only among these three counters.
+
+### Command line (Click)
+
 On `client-B` (`make ssh HOST=b`):
 
 ```bash
+# Show commands and options
+traffic-simulator --help
+
 # List available scenarios
 traffic-simulator list
 
@@ -241,8 +273,23 @@ Included profiles in `/opt/traffic-simulator/profiles/`:
 
 Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/access.log` on `server-A`.
 
+Run `traffic-simulator rate-limit /opt/traffic-simulator/profiles/normal.yaml --jsonl ~/limited.jsonl`
+on client-B to call `api.lab/limited`. Nginx accepts one request per second per client IP.
+The client logs the 429 response, waits for `Retry-After`, then retries once.
+On a fresh deployment, wait for one Prometheus scrape after the first run, then run the demo again.
+In Grafana's **NGINX HTTP Diagnostics**, select host `api.lab` and route `/limited` to see the response counts.
+
 > [!NOTE]
 > If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
+
+### Export traffic report to CSV
+
+Generate a CSV report containing request statistics, latency percentiles, and error rates grouped by scenario:
+
+```bash
+cd traffic
+uv run python -m traffic_sim.report demo_run.jsonl report.csv
+```
 
 ---
 
@@ -325,14 +372,3 @@ cd ansible && molecule test
 
 - **OpenTofu (Linux):** `make down` (or `tofu -chdir=infra destroy`)
 - **Vagrant (Windows/macOS):** `cd infra/vagrant && vagrant destroy -f`
-
-### Export traffic report to CSV
-
-Generate a CSV report containing request statistics,
-latency percentiles, and error rates grouped by scenario.
-
-Usage:
-```bash
-cd traffic
-uv run python -m traffic_sim.report demo_run.jsonl report.csv
-```

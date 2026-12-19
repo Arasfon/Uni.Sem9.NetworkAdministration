@@ -71,6 +71,10 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         query = parse_qs(parsed.query)
 
+        if parsed.path == "/limited":
+            self._send_json(200, {"service": "lab-backend", "status": "ok"})
+            return
+
         if parsed.path == "/fault":
             requested = query.get("code", [None])[0]
             if requested in {"500", "502", "503"}:
