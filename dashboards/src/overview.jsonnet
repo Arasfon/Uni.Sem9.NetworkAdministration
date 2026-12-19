@@ -1,162 +1,383 @@
 local p = import 'panels.libsonnet';
 
-local exporterThresholds = {
-  mode: 'absolute',
-  steps: [
-    { color: 'red', value: null },
-    { color: 'yellow', value: 1 },
-    { color: 'green', value: 2 },
-  ],
-};
+local count = 'nginx_http_response_count_total';
+local timeSum = 'nginx_http_response_time_seconds_sum';
+local timeCount = 'nginx_http_response_time_seconds_count';
+local histBucket = 'nginx_http_response_time_seconds_hist_bucket';
 
-local errorRatioThresholds = {
-  mode: 'absolute',
-  steps: [
-    { color: 'green', value: null },
-    { color: 'yellow', value: 5 },
-    { color: 'red', value: 15 },
-  ],
-};
+local baseFilter = 'job="nginx-log", host=~"$host", route=~"$route"';
+local allRate = 'sum(rate(' + count + '{' + baseFilter + '}[$__rate_interval]))';
+local allRange = 'sum(increase(' + count + '{' + baseFilter + '}[$__range]))';
 
-local successRatioThresholds = {
-  mode: 'absolute',
-  steps: [
-    { color: 'red', value: null },
-    { color: 'yellow', value: 90 },
-    { color: 'green', value: 99 },
-  ],
-};
+local statusRatio(pattern) =
+  '100 * (sum(rate(' + count + '{' + baseFilter + ', status=~"' + pattern + '"}[$__rate_interval])) or vector(0)) / (' + allRate + ' > 0)';
+
+local statusRangeRatio(pattern) =
+  '100 * (sum(increase(' + count + '{' + baseFilter + ', status=~"' + pattern + '"}[$__range])) or vector(0)) / (' + allRange + ' > 0)';
+
+local routeTableExpr =
+  local raw = 'round(sum by (host, route, method, origin, status) (increase(' + count + '{' + baseFilter + '}[$__range]))) > 0';
+  local withPath =
+    'label_replace(' +
+    'label_replace(' +
+    'label_replace(' + raw + ', "path", "Фронт → Внутренний NGINX → Python API", "origin", "python-api"), ' +
+    '"path", "Фронт → Внутренний NGINX", "origin", "nginx-back"), ' +
+    '"path", "Фронт", "origin", "nginx-front")';
+  local withHintBase = 'label_join(' + withPath + ', "origin_status", ":", "origin", "status")';
+  'label_replace(' +
+  'label_replace(' +
+  'label_replace(' +
+  'label_replace(' +
+  'label_replace(' +
+  'label_replace(' + withHintBase + ', "hint", "Успешный ответ", "origin_status", ".*:2.."), ' +
+  '"hint", "Проверить авторизацию / доступ", "origin_status", ".*:(401|403)"), ' +
+  '"hint", "Маршрут или запрос клиента", "origin_status", ".*:(400|404|405|429)"), ' +
+  '"hint", "Ответ приложения", "origin_status", "python-api:5.."), ' +
+  '"hint", "Связь с upstream", "origin_status", "nginx-front:502"), ' +
+  '"hint", "Проверить upstream / таймаут", "origin_status", ".*:50[0-9]")';
 
 p.dashboard(
   uid='nginx-overview',
-  title='NGINX Overview (RED)',
-  tags=['nginx', 'overview'],
+  title='NGINX Unified Dashboard',
+  tags=['nginx', 'overview', 'unified'],
+  templating=[
+    p.queryVar('host', 'Хост', 'label_values(' + count + '{job="nginx-log"}, host)') + { allValue: '.*' },
+    p.queryVar('route', 'Маршрут', 'label_values(' + count + '{job="nginx-log", host=~"$host"}, route)') + { allValue: '.*' },
+  ],
   panels=[
+    // ===== Экран 1: Текущее состояние и локализация проблемы =====
     p.statPanel(
       id=1,
-      title='Exporters UP',
-      expr='sum(up{job=~"nginx|nginx-log"})',
+      title='Входной NGINX',
+      expr='nginx_up{job="nginx", role="nginx-front"} * on(instance) up{job="nginx"}',
       gridPos={ h: 4, w: 4, x: 0, y: 0 },
-      thresholds=exporterThresholds,
+      thresholds=p.availThresholds,
+      mappings=p.availMappings,
+      noValue='НЕДОСТУПЕН',
+      description='Текущая доступность входного NGINX (nginx_up * up).',
     ),
     p.statPanel(
       id=2,
-      title='Total RPS',
-      expr='sum(rate(nginx_http_response_count_total[1m]))',
-      gridPos={ h: 4, w: 5, x: 4, y: 0 },
-      unit='reqps',
+      title='Внутренний NGINX',
+      expr='nginx_up{job="nginx", role="nginx-back"} * on(instance) up{job="nginx"}',
+      gridPos={ h: 4, w: 4, x: 4, y: 0 },
+      thresholds=p.availThresholds,
+      mappings=p.availMappings,
+      noValue='Один NGINX',
+      description='Текущая доступность внутреннего NGINX (появится после разделения на nginx-front / nginx-back).',
     ),
     p.statPanel(
       id=3,
-      title='5xx Error Ratio',
-      expr='100 * sum(rate(nginx_http_response_count_total{status=~"5.."}[1m])) / clamp_min(sum(rate(nginx_http_response_count_total[1m])), 0.001)',
-      gridPos={ h: 4, w: 5, x: 9, y: 0 },
-      unit='percent',
-      thresholds=errorRatioThresholds,
+      title='Экспортер журналов',
+      expr='up{job="nginx-log"}',
+      gridPos={ h: 4, w: 4, x: 8, y: 0 },
+      thresholds=p.availThresholds,
+      mappings=p.availMappings,
+      noValue='НЕДОСТУПЕН',
+      description='Текущая доступность prometheus-nginxlog-exporter (up{job="nginx-log"}).',
     ),
     p.statPanel(
       id=4,
-      title='4xx Error Ratio',
-      expr='100 * sum(rate(nginx_http_response_count_total{status=~"4.."}[1m])) / clamp_min(sum(rate(nginx_http_response_count_total[1m])), 0.001)',
-      gridPos={ h: 4, w: 5, x: 14, y: 0 },
-      unit='percent',
-      thresholds=errorRatioThresholds,
+      title='Входящий поток',
+      expr=allRate,
+      gridPos={ h: 4, w: 4, x: 12, y: 0 },
+      unit='reqps',
+      decimals=1,
+      description='Текущая интенсивность запросов в секунду за $__rate_interval.',
     ),
     p.statPanel(
       id=5,
-      title='Active Connections',
-      expr='nginx_connections_active',
-      gridPos={ h: 4, w: 5, x: 19, y: 0 },
+      title='Ошибки клиента · 4xx',
+      expr=statusRatio('4..'),
+      gridPos={ h: 4, w: 4, x: 16, y: 0 },
+      unit='percent',
+      decimals=1,
+      thresholds=p.warnRatioThresholds,
+      description='Текущая доля ответов 4xx относительно всего трафика.',
     ),
-    p.multiTimeseriesPanel(
+    p.statPanel(
       id=6,
-      title='Requests / sec by Status Class',
-      targets=[
-        p.target('A', 'sum(rate(nginx_http_response_count_total{status=~"2.."}[1m]))', '2xx'),
-        p.target('B', 'sum(rate(nginx_http_response_count_total{status=~"4.."}[1m]))', '4xx'),
-        p.target('C', 'sum(rate(nginx_http_response_count_total{status=~"5.."}[1m]))', '5xx'),
-      ],
-      gridPos={ h: 8, w: 12, x: 0, y: 4 },
-      unit='reqps',
-    ),
-    p.multiTimeseriesPanel(
-      id=7,
-      title='Response Latency (p50 / p95 / p99)',
-      targets=[
-        p.target('A', 'histogram_quantile(0.50, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p50'),
-        p.target('B', 'histogram_quantile(0.95, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p95'),
-        p.target('C', 'histogram_quantile(0.99, sum by (le) (rate(nginx_http_response_time_seconds_hist_bucket{job="nginx-log"}[$__rate_interval])))', 'p99'),
-      ],
-      gridPos={ h: 8, w: 12, x: 12, y: 4 },
-      unit='s',
-    ),
-    p.multiTimeseriesPanel(
-      id=8,
-      title='NGINX Connections (stub_status)',
-      targets=[
-        p.target('A', 'nginx_connections_active', 'active'),
-        p.target('B', 'nginx_connections_reading', 'reading'),
-        p.target('C', 'nginx_connections_writing', 'writing'),
-        p.target('D', 'nginx_connections_waiting', 'waiting'),
-      ],
-      gridPos={ h: 7, w: 12, x: 0, y: 12 },
-      unit='short',
+      title='Ошибки сервера · 5xx',
+      expr=statusRatio('5..'),
+      gridPos={ h: 4, w: 4, x: 20, y: 0 },
+      unit='percent',
+      decimals=1,
+      thresholds=p.warnRatioThresholds,
+      description='Текущая доля ответов 5xx относительно всего трафика.',
     ),
     p.timeseriesPanel(
-      id=9,
-      title='Requests / sec by Virtual Host',
-      expr='sum by (host) (rate(nginx_http_response_count_total[1m]))',
-      legendFormat='{{host}}',
-      gridPos={ h: 7, w: 12, x: 12, y: 12 },
+      id=7,
+      title='Кто ответил клиенту · запросы/с',
+      expr='sum by (origin) (rate(' + count + '{' + baseFilter + '}[$__rate_interval]))',
+      legendFormat='{{origin}}',
+      gridPos={ h: 8, w: 12, x: 0, y: 4 },
       unit='reqps',
+      description='Интенсивность ответов по источнику (origin).',
     ),
-    p.statPanel(
+    p.timeseriesPanel(
+      id=8,
+      title='Где возникли 5xx · запросы/с',
+      expr='sum by (origin) (rate(' + count + '{' + baseFilter + ', status=~"5.."}[$__rate_interval]))',
+      legendFormat='{{origin}}',
+      gridPos={ h: 8, w: 12, x: 12, y: 4 },
+      unit='reqps',
+      description='Интенсивность серверных ошибок 5xx в разрезе источника ответа (origin).',
+    ),
+    p.tablePanel(
+      id=9,
+      title='Маршруты за выбранный период · по ответам фронта',
+      expr=routeTableExpr,
+      gridPos={ h: 9, w: 24, x: 0, y: 12 },
+      sortField='HTTP',
+      sortDesc=true,
+      description='Оценка количества запросов (increase за $__range) с указанием источника ответа и подсказки, где проверять.',
+      organize={
+        excludeByName: {
+          Time: true,
+          origin: true,
+          origin_status: true,
+        },
+        indexByName: {
+          host: 0,
+          route: 1,
+          method: 2,
+          path: 3,
+          status: 4,
+          hint: 5,
+          Value: 6,
+        },
+        renameByName: {
+          host: 'Хост',
+          route: 'Маршрут',
+          method: 'Метод',
+          path: 'Путь до источника ответа',
+          status: 'HTTP',
+          hint: 'Где проверять',
+          Value: 'Запросы ≈',
+        },
+      },
+      defaults={ decimals: 0 },
+      overrides=[
+        {
+          matcher: { id: 'byName', options: 'HTTP' },
+          properties: [
+            { id: 'custom.cellOptions', value: { type: 'color-text' } },
+            {
+              id: 'thresholds',
+              value: {
+                mode: 'absolute',
+                steps: [
+                  { color: 'green', value: null },
+                  { color: 'orange', value: 400 },
+                  { color: 'red', value: 500 },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    ),
+    p.timeseriesPanel(
       id=10,
-      title='2xx Responses (selected range)',
-      expr='sum(increase(nginx_http_response_count_total{status=~"2.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
-      gridPos={ h: 4, w: 4, x: 0, y: 19 },
-      decimals=0,
+      title='Входящий поток по прокси · запросы/с',
+      expr='sum by (role) (rate(' + count + '{' + baseFilter + '}[$__rate_interval]))',
+      legendFormat='{{role}}',
+      gridPos={ h: 8, w: 12, x: 0, y: 21 },
+      unit='reqps',
+      description='Входящий поток запросов на каждом экземпляре NGINX (после разделения появятся линии фронта и бэка).',
     ),
-    p.statPanel(
+    p.timeseriesPanel(
       id=11,
-      title='2xx Share (selected range)',
-      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"2.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
-      gridPos={ h: 4, w: 4, x: 4, y: 19 },
-      unit='percent',
-      thresholds=successRatioThresholds,
-      decimals=1,
+      title='Среднее время ответа · по маршрутам',
+      expr='sum by (route) (rate(' + timeSum + '{' + baseFilter + '}[$__rate_interval])) / (sum by (route) (rate(' + timeCount + '{' + baseFilter + '}[$__rate_interval])) > 0)',
+      legendFormat='{{route}}',
+      gridPos={ h: 8, w: 12, x: 12, y: 21 },
+      unit='s',
+      description='Средняя задержка ответа (sum / count) по маршрутам.',
     ),
-    p.statPanel(
+
+    // ===== Экран 2: Качество обслуживания =====
+    p.gaugePanel(
       id=12,
-      title='4xx Responses (selected range)',
-      expr='sum(increase(nginx_http_response_count_total{status=~"4.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
-      gridPos={ h: 4, w: 4, x: 8, y: 19 },
-      decimals=0,
+      title='Успешные ответы · 2xx (за период)',
+      expr=statusRangeRatio('2..'),
+      gridPos={ h: 5, w: 6, x: 0, y: 29 },
+      thresholds=p.okRatioThresholds,
+      description='Доля ответов 2xx за выбранный период ($__range).',
     ),
-    p.statPanel(
+    p.gaugePanel(
       id=13,
-      title='4xx Share (selected range)',
-      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"4.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
-      gridPos={ h: 4, w: 4, x: 12, y: 19 },
-      unit='percent',
-      thresholds=errorRatioThresholds,
-      decimals=1,
+      title='Ответы ≤ 250 мс (за период)',
+      expr='100 * (sum(increase(' + histBucket + '{' + baseFilter + ', le="0.25"}[$__range])) or vector(0)) / (sum(increase(' + timeCount + '{' + baseFilter + '}[$__range])) > 0)',
+      gridPos={ h: 5, w: 6, x: 6, y: 29 },
+      thresholds=p.okRatioThresholds,
+      description='Доля ответов быстрее или равных 250 мс за выбранный период.',
     ),
-    p.statPanel(
+    p.gaugePanel(
       id=14,
-      title='5xx Responses (selected range)',
-      expr='sum(increase(nginx_http_response_count_total{status=~"5.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
-      gridPos={ h: 4, w: 4, x: 16, y: 19 },
-      decimals=0,
+      title='Фронт · доступность (за период)',
+      expr='100 * avg_over_time((nginx_up{job="nginx", role="nginx-front"} * on(instance) up{job="nginx"})[$__range:])',
+      gridPos={ h: 5, w: 6, x: 12, y: 29 },
+      thresholds=p.okRatioThresholds,
+      description='Средний процент успешных проверок nginx_up для входного NGINX за выбранный период.',
+    ),
+    p.gaugePanel(
+      id=15,
+      title='Внутренний NGINX · доступность',
+      expr='100 * avg_over_time((nginx_up{job="nginx", role="nginx-back"} * on(instance) up{job="nginx"})[$__range:])',
+      gridPos={ h: 5, w: 6, x: 18, y: 29 },
+      thresholds=p.okRatioThresholds,
+      description='Средний процент успешных проверок nginx_up для внутреннего NGINX (после разделения).',
+    ),
+    p.pieChartPanel(
+      id=16,
+      title='Распределение HTTP-кодов (за период)',
+      expr='round(sum by (status) (increase(' + count + '{' + baseFilter + '}[$__range]))) > 0',
+      legendFormat='{{status}}',
+      gridPos={ h: 8, w: 8, x: 0, y: 34 },
+      description='Доли кодов ответа HTTP за выбранный период.',
+    ),
+    p.barGaugePanel(
+      id=17,
+      title='Ошибки 5xx · доля внутри хоста',
+      expr='100 * (sum by (host) (increase(' + count + '{' + baseFilter + ', status=~"5.."}[$__range])) or (sum by (host) (increase(' + count + '{' + baseFilter + '}[$__range])) * 0)) / (sum by (host) (increase(' + count + '{' + baseFilter + '}[$__range])) > 0)',
+      legendFormat='{{host}}',
+      gridPos={ h: 8, w: 8, x: 8, y: 34 },
+      thresholds=p.warnRatioThresholds,
+      description='Процент ответов 5xx внутри каждого виртуального хоста за выбранный период.',
+    ),
+    p.barGaugePanel(
+      id=18,
+      title='Ошибки 4xx · доля по маршруту',
+      expr='100 * (sum by (route) (increase(' + count + '{' + baseFilter + ', status=~"4.."}[$__range])) or (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) * 0)) / (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) > 0)',
+      legendFormat='{{route}}',
+      gridPos={ h: 8, w: 8, x: 16, y: 34 },
+      thresholds=p.warnRatioThresholds,
+      description='Процент ответов 4xx внутри каждого маршрута за выбранный период (метрика client появится после обновления формата лога).',
+    ),
+    p.multiTimeseriesPanel(
+      id=19,
+      title='Доли ответов по классам HTTP',
+      targets=[
+        p.target('A', statusRatio('2..'), '2xx'),
+        p.target('B', statusRatio('3..'), '3xx'),
+        p.target('C', statusRatio('4..'), '4xx'),
+        p.target('D', statusRatio('5..'), '5xx'),
+      ],
+      gridPos={ h: 7, w: 8, x: 0, y: 42 },
+      unit='percent',
+      description='Динамика процентных долей классов 2xx/3xx/4xx/5xx во времени.',
+    ),
+    p.timeseriesPanel(
+      id=20,
+      title='502 · кто сформировал ответ',
+      expr='100 * sum by (origin) (rate(' + count + '{' + baseFilter + ', status="502"}[$__rate_interval])) / (' + allRate + ' > 0)',
+      legendFormat='{{origin}}',
+      gridPos={ h: 7, w: 8, x: 8, y: 42 },
+      unit='percent',
+      description='Доля ответов 502 от каждого источника (origin) в общем входящем потоке.',
+    ),
+    p.timeseriesPanel(
+      id=21,
+      title='Доля ответов дольше 250 мс',
+      expr='100 - 100 * (sum(rate(' + histBucket + '{' + baseFilter + ', le="0.25"}[$__rate_interval])) / (sum(rate(' + timeCount + '{' + baseFilter + '}[$__rate_interval])) > 0))',
+      legendFormat='Все маршруты',
+      gridPos={ h: 7, w: 8, x: 16, y: 42 },
+      unit='percent',
+      description='Доля ответов медленнее 250 мс во времени.',
+    ),
+
+    // ===== Экран 3: Задержки и нагрузка =====
+    p.statPanel(
+      id=22,
+      title='P50 · время ответа',
+      expr='histogram_quantile(0.50, sum by (le) (rate(' + histBucket + '{' + baseFilter + '}[$__rate_interval])))',
+      gridPos={ h: 4, w: 6, x: 0, y: 49 },
+      unit='s',
+      decimals=2,
+      description='Медианное время ответа (P50) за $__rate_interval.',
     ),
     p.statPanel(
-      id=15,
-      title='5xx Share (selected range)',
-      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"5.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
-      gridPos={ h: 4, w: 4, x: 20, y: 19 },
+      id=23,
+      title='P95 · время ответа',
+      expr='histogram_quantile(0.95, sum by (le) (rate(' + histBucket + '{' + baseFilter + '}[$__rate_interval])))',
+      gridPos={ h: 4, w: 6, x: 6, y: 49 },
+      unit='s',
+      decimals=2,
+      description='95-й перцентиль времени ответа (P95) за $__rate_interval.',
+    ),
+    p.statPanel(
+      id=24,
+      title='P99 · время ответа',
+      expr='histogram_quantile(0.99, sum by (le) (rate(' + histBucket + '{' + baseFilter + '}[$__rate_interval])))',
+      gridPos={ h: 4, w: 6, x: 12, y: 49 },
+      unit='s',
+      decimals=2,
+      description='99-й перцентиль времени ответа (P99) за $__rate_interval.',
+    ),
+    p.statPanel(
+      id=25,
+      title='Ответы дольше 1 секунды',
+      expr='100 - 100 * (sum(increase(' + histBucket + '{' + baseFilter + ', le="1"}[$__range])) / (sum(increase(' + timeCount + '{' + baseFilter + '}[$__range])) > 0))',
+      gridPos={ h: 4, w: 6, x: 18, y: 49 },
       unit='percent',
-      thresholds=errorRatioThresholds,
       decimals=1,
+      thresholds=p.warnRatioThresholds,
+      description='Доля ответов дольше 1 секунды за выбранный период.',
+    ),
+    p.barGaugePanel(
+      id=26,
+      title='Маршруты · доля трафика',
+      expr='100 * sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) / scalar(' + allRange + ' > 0)',
+      legendFormat='{{route}}',
+      gridPos={ h: 8, w: 8, x: 0, y: 53 },
+      thresholds={ mode: 'absolute', steps: [{ color: 'blue', value: null }] },
+      description='Доля каждого маршрута в общем входящем трафике за выбранный период.',
+    ),
+    p.barGaugePanel(
+      id=27,
+      title='Маршруты · доля 5xx',
+      expr='100 * (sum by (route) (increase(' + count + '{' + baseFilter + ', status=~"5.."}[$__range])) or (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) * 0)) / (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) > 0)',
+      legendFormat='{{route}}',
+      gridPos={ h: 8, w: 8, x: 8, y: 53 },
+      thresholds=p.warnRatioThresholds,
+      description='Процент ответов 5xx внутри каждого маршрута за выбранный период.',
+    ),
+    p.barGaugePanel(
+      id=28,
+      title='Маршруты · доля медленных ответов (> 250 мс)',
+      expr='100 - 100 * (sum by (route) (increase(' + histBucket + '{' + baseFilter + ', le="0.25"}[$__range])) / (sum by (route) (increase(' + timeCount + '{' + baseFilter + '}[$__range])) > 0))',
+      legendFormat='{{route}}',
+      gridPos={ h: 8, w: 8, x: 16, y: 53 },
+      thresholds=p.warnRatioThresholds,
+      description='Процент ответов медленнее 250 мс внутри каждого маршрута.',
+    ),
+    p.timeseriesPanel(
+      id=29,
+      title='Доступность прокси · история',
+      expr='100 * nginx_up{job="nginx"} * on(instance) up{job="nginx"}',
+      legendFormat='{{role}}',
+      gridPos={ h: 8, w: 8, x: 0, y: 61 },
+      unit='percent',
+      description='История доступности NGINX (100% — доступен, 0% — отказ).',
+    ),
+    p.timeseriesPanel(
+      id=30,
+      title='5xx · доля на каждом прокси',
+      expr='100 * (sum by (role) (rate(' + count + '{' + baseFilter + ', status=~"5.."}[$__rate_interval])) or vector(0)) / (sum by (role) (rate(' + count + '{' + baseFilter + '}[$__rate_interval])) > 0)',
+      legendFormat='{{role}}',
+      gridPos={ h: 8, w: 8, x: 8, y: 61 },
+      unit='percent',
+      description='Процент 5xx на каждом прокси относительно собственного трафика.',
+    ),
+    p.timeseriesPanel(
+      id=31,
+      title='Активные соединения · по прокси',
+      expr='nginx_connections_active{job="nginx"}',
+      legendFormat='{{role}}',
+      gridPos={ h: 8, w: 8, x: 16, y: 61 },
+      unit='short',
+      description='Число активных соединений NGINX из stub_status.',
     ),
   ],
 )

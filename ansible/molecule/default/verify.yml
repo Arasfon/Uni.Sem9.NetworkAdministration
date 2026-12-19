@@ -273,12 +273,10 @@
       delay: 1
       until: "'nginx-overview' in grafana_dashboards.content"
 
-    - name: Assert all 3 dashboards are provisioned in Grafana
+    - name: Assert unified dashboard is provisioned in Grafana
       ansible.builtin.assert:
         that:
           - "'nginx-overview' in grafana_dashboards.content"
-          - "'nginx-diagnostics' in grafana_dashboards.content"
-          - "'nginx-security' in grafana_dashboards.content"
 
     - name: Check Grafana viewer user can log in
       ansible.builtin.uri:

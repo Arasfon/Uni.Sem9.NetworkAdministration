@@ -36,6 +36,7 @@ ssh: ## SSH into a deployed VM: make ssh [HOST=a|b|server-A|client-B] [CMD='upti
 
 dashboards: ## Compile Jsonnet dashboards into dashboards/generated/*.json
 	@mkdir -p dashboards/generated
+	@rm -f dashboards/generated/*.json
 	@for f in dashboards/src/*.jsonnet; do \
 		base=$$(basename "$$f" .jsonnet); \
 		jsonnet -J dashboards/lib "$$f" > "dashboards/generated/$${base}.json"; \
