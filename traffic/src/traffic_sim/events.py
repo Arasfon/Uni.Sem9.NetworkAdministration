@@ -24,6 +24,7 @@ class RequestEvent:
     phase: str = ""
     error: str | None = None
     timestamp: str = ""
+    retry_after: str | None = None
 
     def __post_init__(self) -> None:
         if not self.timestamp:

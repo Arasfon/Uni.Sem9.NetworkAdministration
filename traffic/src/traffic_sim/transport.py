@@ -44,10 +44,12 @@ class HttpTransport:
         request_headers["X-Lab-Client"] = planned.client
         start = time.perf_counter()
         actual_status: int | None = None
+        retry_after = None
         error: str | None = None
         try:
             response = await self._client.request(planned.method, url, headers=request_headers)
             actual_status = response.status_code
+            retry_after = response.headers.get("Retry-After")
         except httpx.HTTPError as exc:
             error = f"{type(exc).__name__}: {exc}"
         duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
@@ -64,4 +66,5 @@ class HttpTransport:
             duration_ms=duration_ms,
             phase=phase_name,
             error=error,
+            retry_after=retry_after,
         )

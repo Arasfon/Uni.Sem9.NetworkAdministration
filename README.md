@@ -273,6 +273,12 @@ Included profiles in `/opt/traffic-simulator/profiles/`:
 
 Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/access.log` on `server-A`.
 
+Run `traffic-simulator rate-limit /opt/traffic-simulator/profiles/normal.yaml --jsonl ~/limited.jsonl`
+on client-B to call `api.lab/limited`. Nginx accepts one request per second per client IP.
+The client logs the 429 response, waits for `Retry-After`, then retries once.
+On a fresh deployment, wait for one Prometheus scrape after the first run, then run the demo again.
+In Grafana's **NGINX HTTP Diagnostics**, select host `api.lab` and route `/limited` to see the response counts.
+
 > [!NOTE]
 > If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
 

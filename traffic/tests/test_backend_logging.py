@@ -34,6 +34,7 @@ def server():
         ("GET", "/api", 200, "ok"),
         ("POST", "/api", 200, "ok"),
         ("GET", "/api?bad=1", 400, "bad_request"),
+        ("GET", "/limited", 200, "ok"),
         ("GET", "/api-test", 404, "not_found"),
         ("POST", "/api-test", 404, "not_found"),
         ("GET", "/fault?code=500", 500, "simulated_backend_failure"),

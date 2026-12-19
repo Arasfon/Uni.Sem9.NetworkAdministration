@@ -8,6 +8,7 @@ import click
 from traffic_sim.config import ProfileConfig
 from traffic_sim.engine import load_checked_profile, run_profile
 from traffic_sim.events import format_summary
+from traffic_sim.rate_limit import run_rate_limit
 from traffic_sim.registry import list_scenarios
 
 PROFILE = click.Path(exists=True, dir_okay=False, readable=True, path_type=Path)
@@ -41,6 +42,21 @@ def validate(profile: Path) -> None:
     """Validate a YAML profile, scenarios and safety limits."""
     config = _read_profile(profile)
     click.echo(f"OK: {config.name} ({len(config.phases)} phase(s))")
+
+
+@cli.command("rate-limit")
+@click.argument("profile", type=PROFILE)
+@click.option(
+    "--jsonl",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Append events to a JSONL file.",
+)
+def rate_limit(profile: Path, jsonl: Path | None) -> None:
+    """Request the limited API and retry once on HTTP 429."""
+    config = _read_profile(profile)
+    exit_code = asyncio.run(run_rate_limit(config, jsonl))
+    if exit_code != 0:
+        raise SystemExit(exit_code)
 
 
 @cli.command()
