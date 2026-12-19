@@ -212,6 +212,7 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
   - Override passwords at deploy time: `make deploy` → `ansible-playbook ... -e monitoring_grafana_admin_password=S3cret -e monitoring_grafana_viewer_password=S3cret2`. The admin password is applied only on Grafana's first start; on an existing install change it in the UI or with `sudo grafana cli admin reset-admin-password <new>`.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
 - In **NGINX HTTP Diagnostics**, select the virtual host, route and HTTP status. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
+- Select HTTP status **502** in **NGINX HTTP Diagnostics** and compare **Responses by Origin** with **5xx Errors by Origin**. For `python-api`, check the application journal. For `nginx-front`, check the upstream connection in the Nginx error log.
 
 ---
 
@@ -288,11 +289,12 @@ to the client, including on 4xx/5xx responses.
 
 Nginx writes `/var/log/nginx/requests.json.log` with the ID, `host`, `server`,
 `uri_path`, `http_method`, `http_status`, `src`, `upstream_addr`,
-`upstream_status` and `upstream_response_time`. The existing metrics log
-keeps its format, with the same resolved ID in the request ID field.
+`upstream_status`, `upstream_response_time` and `origin`. Nginx reads the internal
+`X-Lab-Origin` response header, hides it from clients and records the origin in
+the metrics log. Unrecognized upstream responses are labeled `unknown`.
 Request IDs are not Prometheus labels.
 
-Python writes a JSON event to stdout for every GET response, with the same
+Python writes a JSON event to stdout for each GET or POST response, with the same
 ID, route, status and `reason`. For `/fault`, the reason is
 `simulated_backend_failure`. Its events appear in the `lab-backend` journal.
 Both new JSON logs omit query parameters and authorization headers.

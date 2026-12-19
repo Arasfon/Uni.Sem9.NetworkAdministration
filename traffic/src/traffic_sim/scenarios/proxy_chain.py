@@ -21,6 +21,7 @@ class ProxyChainScenario:
         host, location, status, chain = patterns[self._counter % len(patterns)]
         self._counter += 1
         return PlannedRequest(
+            client="operator" if location == "/" else "partner",
             method="GET",
             virtual_host=host,
             location=location,

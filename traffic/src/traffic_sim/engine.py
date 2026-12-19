@@ -90,6 +90,7 @@ async def run_profile(
                 scenario_name, planned = _plan_for_phase(phase, profile.target.allowed_hosts)
                 event = RequestEvent(
                     request_id=str(uuid.uuid4()),
+                    client=planned.client,
                     scenario=scenario_name,
                     purpose=planned.purpose,
                     virtual_host=planned.virtual_host,

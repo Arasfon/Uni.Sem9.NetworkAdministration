@@ -18,6 +18,15 @@ local errorRatioThresholds = {
   ],
 };
 
+local successRatioThresholds = {
+  mode: 'absolute',
+  steps: [
+    { color: 'red', value: null },
+    { color: 'yellow', value: 90 },
+    { color: 'green', value: 99 },
+  ],
+};
+
 p.dashboard(
   uid='nginx-overview',
   title='NGINX Overview (RED)',
@@ -100,6 +109,54 @@ p.dashboard(
       legendFormat='{{host}}',
       gridPos={ h: 7, w: 12, x: 12, y: 12 },
       unit='reqps',
+    ),
+    p.statPanel(
+      id=10,
+      title='2xx Responses (selected range)',
+      expr='sum(increase(nginx_http_response_count_total{status=~"2.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
+      gridPos={ h: 4, w: 4, x: 0, y: 19 },
+      decimals=0,
+    ),
+    p.statPanel(
+      id=11,
+      title='2xx Share (selected range)',
+      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"2.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
+      gridPos={ h: 4, w: 4, x: 4, y: 19 },
+      unit='percent',
+      thresholds=successRatioThresholds,
+      decimals=1,
+    ),
+    p.statPanel(
+      id=12,
+      title='4xx Responses (selected range)',
+      expr='sum(increase(nginx_http_response_count_total{status=~"4.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
+      gridPos={ h: 4, w: 4, x: 8, y: 19 },
+      decimals=0,
+    ),
+    p.statPanel(
+      id=13,
+      title='4xx Share (selected range)',
+      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"4.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
+      gridPos={ h: 4, w: 4, x: 12, y: 19 },
+      unit='percent',
+      thresholds=errorRatioThresholds,
+      decimals=1,
+    ),
+    p.statPanel(
+      id=14,
+      title='5xx Responses (selected range)',
+      expr='sum(increase(nginx_http_response_count_total{status=~"5.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)',
+      gridPos={ h: 4, w: 4, x: 16, y: 19 },
+      decimals=0,
+    ),
+    p.statPanel(
+      id=15,
+      title='5xx Share (selected range)',
+      expr='100 * (sum(increase(nginx_http_response_count_total{status=~"5.."}[$__range])) or (sum(increase(nginx_http_response_count_total[$__range])) * 0)) / (sum(increase(nginx_http_response_count_total[$__range])) > 0)',
+      gridPos={ h: 4, w: 4, x: 20, y: 19 },
+      unit='percent',
+      thresholds=errorRatioThresholds,
+      decimals=1,
     ),
   ],
 )

@@ -16,6 +16,7 @@ class BackendFailureScenario:
         code = codes[self._counter % len(codes)]
         self._counter += 1
         return PlannedRequest(
+            client="partner",
             method="GET",
             virtual_host=api_host,
             location=f"/fault?code={code}",
