@@ -1,0 +1,57 @@
+Screen { padding: 0 1; overflow-y: auto; }
+Header, Footer { background: $panel; }
+#headline, Timeline { height: 1; }
+#headline { margin: 1 0; }
+#target { width: 1fr; color: $text-accent; padding-left: 1; }
+#state { width: auto; padding: 0 1; background: $boost; text-style: bold; }
+#state.live { background: $success; color: $text; }
+#state.failed { color: $text-error; }
+#profile { display: none; }
+#profile > SelectCurrent, #jsonl, #library, #phases, #events {
+    border-title-color: $text;
+    border-title-style: bold;
+}
+#planner { height: 11; }
+#library, #phases, #events { border: round $primary; }
+#library:focus-within, #phases:focus, #events:focus { border: round $accent; }
+#library { width: 30%; min-width: 29; max-width: 48; margin-right: 1; }
+#profiles { height: 1fr; border: none; padding: 0; }
+#profiles > .option-list--option { padding: 0 1; }
+#profiles > .option-list--option-highlighted { text-style: bold; }
+#description { color: $text; padding: 0 1; max-height: 5; border-top: solid $panel; }
+#phases { width: 1fr; height: 1fr; border-subtitle-color: $text; }
+Timeline { margin: 1 0; padding: 0 1; }
+#current { width: 16; text-style: bold; }
+ProgressBar { width: 1fr; margin-right: 2; }
+ProgressBar Bar { width: 1fr; }
+#timing { width: auto; }
+RunStats { height: 3; align-vertical: middle; }
+RunStats Static {
+    width: 1fr; height: 2; background: $panel; text-align: center;
+    border-left: tall $primary; margin-right: 1;
+}
+#ok { color: $text-success; border-left: tall $success; }
+#client { color: $text-warning; border-left: tall $warning; }
+#server, #errors { color: $text-error; border-left: tall $error; }
+#unexpected { width: 1.4fr; }
+#errors { margin-right: 0; }
+#events { height: 1fr; min-height: 5; padding: 0 1; scrollbar-gutter: stable; }
+#actions { height: 3; align-vertical: middle; }
+Button { min-width: 12; margin-right: 1; }
+#save { width: auto; margin: 0 1; text-style: bold; }
+#jsonl { width: 1fr; }
+.narrow #profile { display: block; }
+.narrow #library { display: none; }
+.narrow #planner { height: auto; }
+.narrow #phases { height: auto; min-height: 4; max-height: 38vh; }
+.narrow #metrics Static { margin: 0; border: none; }
+.short #headline, .short Timeline { margin: 0; }
+.short #planner { max-height: 38vh; }
+.short RunStats { height: 2; }
+.short #actions { height: 1; }
+Scenarios { align: center middle; }
+Scenarios VerticalScroll {
+    width: 90%; height: auto; max-height: 90%; padding: 1 2;
+    background: $surface; border: round $accent;
+}
+Scenarios Button { margin-top: 1; }
