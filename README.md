@@ -282,6 +282,15 @@ In Grafana's **NGINX HTTP Diagnostics**, select host `api.lab` and route `/limit
 > [!NOTE]
 > If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
 
+### Export traffic report to CSV
+
+Generate a CSV report containing request statistics, latency percentiles, and error rates grouped by scenario:
+
+```bash
+cd traffic
+uv run python -m traffic_sim.report demo_run.jsonl report.csv
+```
+
 ---
 
 ## 6. Testing & Linting
