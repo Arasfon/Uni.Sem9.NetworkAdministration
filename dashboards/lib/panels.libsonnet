@@ -36,10 +36,47 @@
     legendFormat: legendFormat,
   },
 
-  statPanel(id, title, expr, gridPos, unit='short', thresholds=null, decimals=null):: {
+  availMappings:: [
+    {
+      type: 'value',
+      options: {
+        '0': { text: 'НЕДОСТУПЕН', color: 'red' },
+        '1': { text: 'ДОСТУПЕН', color: 'green' },
+      },
+    },
+  ],
+
+  availThresholds:: {
+    mode: 'absolute',
+    steps: [
+      { color: 'red', value: null },
+      { color: 'green', value: 1 },
+    ],
+  },
+
+  okRatioThresholds:: {
+    mode: 'absolute',
+    steps: [
+      { color: 'red', value: null },
+      { color: 'yellow', value: 90 },
+      { color: 'green', value: 99 },
+    ],
+  },
+
+  warnRatioThresholds:: {
+    mode: 'absolute',
+    steps: [
+      { color: 'green', value: null },
+      { color: 'orange', value: 5 },
+      { color: 'red', value: 15 },
+    ],
+  },
+
+  statPanel(id, title, expr, gridPos, unit='short', thresholds=null, decimals=null, mappings=[], noValue='Нет выборки', description=''):: {
     id: id,
     type: 'stat',
     title: title,
+    [if description != '' then 'description']: description,
     datasource: $.datasource,
     gridPos: gridPos,
     targets: [
@@ -49,9 +86,19 @@
         instant: true,
       },
     ],
+    options: {
+      reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
+      orientation: 'auto',
+      textMode: 'value',
+      colorMode: 'value',
+      graphMode: 'none',
+      justifyMode: 'center',
+    },
     fieldConfig: {
       defaults: {
         unit: unit,
+        noValue: noValue,
+        mappings: mappings,
         [if thresholds != null then 'thresholds']: thresholds,
         [if decimals != null then 'decimals']: decimals,
       },
@@ -59,22 +106,109 @@
     },
   },
 
-  timeseriesPanel(id, title, expr, legendFormat, gridPos, unit='reqps')::
+  gaugePanel(id, title, expr, gridPos, thresholds, description='', unit='percent', min=0, max=100, decimals=1, noValue='Нет выборки'):: {
+    id: id,
+    type: 'gauge',
+    title: title,
+    [if description != '' then 'description']: description,
+    datasource: $.datasource,
+    gridPos: gridPos,
+    targets: [{ refId: 'A', expr: expr, instant: true }],
+    options: {
+      reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
+      showThresholdLabels: false,
+      showThresholdMarkers: true,
+    },
+    fieldConfig: {
+      defaults: {
+        unit: unit,
+        min: min,
+        max: max,
+        decimals: decimals,
+        noValue: noValue,
+        thresholds: thresholds,
+      },
+      overrides: [],
+    },
+  },
+
+  barGaugePanel(id, title, expr, legendFormat, gridPos, thresholds, description='', unit='percent', min=0, max=100, decimals=1, noValue='Нет выборки'):: {
+    id: id,
+    type: 'bargauge',
+    title: title,
+    [if description != '' then 'description']: description,
+    datasource: $.datasource,
+    gridPos: gridPos,
+    targets: [{ refId: 'A', expr: expr, legendFormat: legendFormat, instant: true }],
+    options: {
+      reduceOptions: { calcs: ['lastNotNull'], fields: '', values: false },
+      orientation: 'horizontal',
+      displayMode: 'basic',
+      showUnfilled: true,
+      valueMode: 'color',
+    },
+    fieldConfig: {
+      defaults: {
+        unit: unit,
+        min: min,
+        max: max,
+        decimals: decimals,
+        noValue: noValue,
+        thresholds: thresholds,
+      },
+      overrides: [],
+    },
+  },
+
+  pieChartPanel(id, title, expr, legendFormat, gridPos, description='', pieType='donut', decimals=1):: {
+    id: id,
+    type: 'piechart',
+    title: title,
+    [if description != '' then 'description']: description,
+    datasource: $.datasource,
+    gridPos: gridPos,
+    targets: [
+      {
+        refId: 'A',
+        expr: expr,
+        legendFormat: legendFormat,
+        instant: true,
+      },
+    ],
+    options: {
+      pieType: pieType,
+      legend: {
+        displayMode: 'table',
+        placement: 'right',
+        values: ['percent'],
+      },
+      tooltip: { mode: 'single' },
+    },
+    fieldConfig: { defaults: { decimals: decimals }, overrides: [] },
+  },
+
+  timeseriesPanel(id, title, expr, legendFormat, gridPos, unit='reqps', description='')::
     $.multiTimeseriesPanel(
       id=id,
       title=title,
       targets=[$.target('A', expr, legendFormat)],
       gridPos=gridPos,
       unit=unit,
+      description=description,
     ),
 
-  multiTimeseriesPanel(id, title, targets, gridPos, unit='reqps'):: {
+  multiTimeseriesPanel(id, title, targets, gridPos, unit='reqps', description=''):: {
     id: id,
     type: 'timeseries',
     title: title,
+    [if description != '' then 'description']: description,
     datasource: $.datasource,
     gridPos: gridPos,
     targets: targets,
+    options: {
+      tooltip: { mode: 'multi', sort: 'desc' },
+      legend: { showLegend: true, displayMode: 'list', placement: 'bottom' },
+    },
     fieldConfig: {
       defaults: {
         unit: unit,
@@ -88,10 +222,11 @@
     },
   },
 
-  tablePanel(id, title, expr, gridPos, sortDesc=true):: {
+  tablePanel(id, title, expr, gridPos, sortDesc=true, description='', sortField='Value', organize={}, overrides=[], defaults={}):: {
     id: id,
     type: 'table',
     title: title,
+    [if description != '' then 'description']: description,
     datasource: $.datasource,
     gridPos: gridPos,
     targets: [
@@ -107,14 +242,18 @@
         id: 'organize',
         options: {
           excludeByName: { Time: true },
-        },
+        } + organize,
       },
       {
         id: 'sortBy',
         options: {
-          sort: [{ field: 'Value', desc: sortDesc }],
+          sort: [{ field: sortField, desc: sortDesc }],
         },
       },
     ],
+    fieldConfig: {
+      defaults: defaults,
+      overrides: overrides,
+    },
   },
 }
