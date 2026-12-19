@@ -28,6 +28,7 @@ class AuthFailureScenario:
         method, host, location, status, purpose, headers = patterns[self._counter % len(patterns)]
         self._counter += 1
         return PlannedRequest(
+            client="operator",
             method=method,
             virtual_host=host,
             location=location,

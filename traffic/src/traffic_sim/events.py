@@ -1,5 +1,6 @@
 """Structured request event logging (console + JSONL ground truth)."""
 
+import dataclasses
 import json
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -11,6 +12,7 @@ from pathlib import Path
 class RequestEvent:
     request_id: str
     scenario: str
+    client: str = dataclasses.field(default="other", kw_only=True)
     purpose: str
     virtual_host: str
     location: str

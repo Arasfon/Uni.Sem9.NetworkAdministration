@@ -16,6 +16,7 @@ class SlowBackendScenario:
         delay = delays[self._counter % len(delays)]
         self._counter += 1
         return PlannedRequest(
+            client="partner",
             method="GET",
             virtual_host=api_host,
             location=f"/slow?delay={delay}",
