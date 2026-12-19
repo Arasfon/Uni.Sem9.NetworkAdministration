@@ -32,3 +32,11 @@ def test_scenario_generates_valid_requests(scenario_name: str) -> None:
         assert req.location.startswith("/")
         assert req.purpose.strip()
         assert 100 <= req.expected_status <= 599
+
+
+def test_proxy_chain_covers_get_and_post_api() -> None:
+    scenario = list_scenarios()["proxy-chain"]
+    requests = [scenario.next_request(["app.lab", "api.lab"]) for _ in range(4)]
+    assert any(req.method == "GET" and req.location == "/api" for req in requests)
+    assert any(req.method == "POST" and req.location == "/api" for req in requests)
+    assert all(req.expected_status == 200 for req in requests if req.location == "/api")
