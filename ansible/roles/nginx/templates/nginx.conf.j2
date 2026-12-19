@@ -17,14 +17,28 @@ http {
         "~^[A-Za-z0-9_-]{1,64}$" $http_x_request_id;
     }
 
+    # A connection failure has no upstream headers. An unmarked HTTP response does.
+    map $upstream_header_time $unmarked_origin {
+        "" nginx-front;
+        "-" nginx-front;
+        default unknown;
+    }
+
+    map $upstream_http_x_lab_origin $origin {
+        "" $unmarked_origin;
+        python-api python-api;
+        nginx-back nginx-back;
+        default unknown;
+    }
+
     # Structured log format consumed by prometheus-nginxlog-exporter.
     # Normalized $route avoids high-cardinality Prometheus label explosion.
-    log_format lab_metrics '$remote_addr - $host "$route" "$request_method $request_uri $server_protocol" '
+    log_format lab_metrics '$remote_addr - $host "$route" $origin "$request_method $request_uri $server_protocol" '
                            '$status $body_bytes_sent $request_time "$lab_request_id" "$http_user_agent"';
 
     log_format lab_requests escape=json
         '{"timestamp":"$time_iso8601","request_id":"$lab_request_id",'
-        '"host":"$host","server":"$server_name","uri_path":"$uri",'
+        '"host":"$host","server":"$server_name","uri_path":"$uri","origin":"$origin",'
         '"http_method":"$request_method","http_status":$status,"src":"$remote_addr",'
         '"upstream_addr":"$upstream_addr","upstream_status":"$upstream_status",'
         '"upstream_response_time":"$upstream_response_time"}';

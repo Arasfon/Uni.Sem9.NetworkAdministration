@@ -36,7 +36,7 @@
     legendFormat: legendFormat,
   },
 
-  statPanel(id, title, expr, gridPos, unit='short', thresholds=null):: {
+  statPanel(id, title, expr, gridPos, unit='short', thresholds=null, decimals=null):: {
     id: id,
     type: 'stat',
     title: title,
@@ -53,6 +53,7 @@
       defaults: {
         unit: unit,
         [if thresholds != null then 'thresholds']: thresholds,
+        [if decimals != null then 'decimals']: decimals,
       },
       overrides: [],
     },

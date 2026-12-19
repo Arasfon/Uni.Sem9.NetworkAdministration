@@ -5,6 +5,7 @@ server {
 
     add_header X-Request-ID $lab_request_id always;
     proxy_hide_header X-Request-ID;
+    proxy_hide_header X-Lab-Origin;
 
     set $route "unknown";
 

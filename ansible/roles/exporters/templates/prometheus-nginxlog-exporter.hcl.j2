@@ -4,7 +4,7 @@ listen {
 }
 
 namespace "nginx" {
-  format = "$remote_addr - $host \"$route\" \"$request_method $request_uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_x_request_id\" \"$http_user_agent\""
+  format = "$remote_addr - $host \"$route\" $origin \"$request_method $request_uri $server_protocol\" $status $body_bytes_sent $request_time \"$http_x_request_id\" \"$http_user_agent\""
 
   source {
     files = [
@@ -22,5 +22,9 @@ namespace "nginx" {
 
   relabel "method" {
     from = "request_method"
+  }
+
+  relabel "origin" {
+    from = "origin"
   }
 }

@@ -22,6 +22,7 @@ class NormalScenario:
         method, host, location, purpose = patterns[self._counter % len(patterns)]
         self._counter += 1
         return PlannedRequest(
+            client="partner" if location == "/api" else "operator",
             method=method,
             virtual_host=host,
             location=location,

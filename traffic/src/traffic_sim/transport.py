@@ -39,12 +39,15 @@ class HttpTransport:
             **planned.headers,
         }
         url = f"{self._base_url}{planned.location}"
+        # Replace case variants so the wire value always matches the JSONL event.
+        request_headers = httpx.Headers(headers)
+        request_headers["X-Lab-Client"] = planned.client
         start = time.perf_counter()
         actual_status: int | None = None
         retry_after = None
         error: str | None = None
         try:
-            response = await self._client.request(planned.method, url, headers=headers)
+            response = await self._client.request(planned.method, url, headers=request_headers)
             actual_status = response.status_code
             retry_after = response.headers.get("Retry-After")
         except httpx.HTTPError as exc:
@@ -54,6 +57,7 @@ class HttpTransport:
             request_id=request_id,
             scenario=scenario_name,
             purpose=planned.purpose,
+            client=planned.client,
             virtual_host=planned.virtual_host,
             location=planned.location,
             method=planned.method,
