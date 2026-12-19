@@ -325,3 +325,14 @@ cd ansible && molecule test
 
 - **OpenTofu (Linux):** `make down` (or `tofu -chdir=infra destroy`)
 - **Vagrant (Windows/macOS):** `cd infra/vagrant && vagrant destroy -f`
+
+### Export traffic report to CSV
+
+Generate a CSV report containing request statistics,
+latency percentiles, and error rates grouped by scenario.
+
+Usage:
+```bash
+cd traffic
+uv run python -m traffic_sim.report demo_run.jsonl report.csv
+```
