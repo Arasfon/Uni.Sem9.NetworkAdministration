@@ -24,17 +24,22 @@ local routeTableExpr =
     '"path", "Фронт → Внутренний NGINX", "origin", "nginx-back"), ' +
     '"path", "Фронт", "origin", "nginx-front")';
   local withHintBase = 'label_join(' + withPath + ', "origin_status", ":", "origin", "status")';
-  'label_replace(' +
-  'label_replace(' +
-  'label_replace(' +
-  'label_replace(' +
-  'label_replace(' +
-  'label_replace(' + withHintBase + ', "hint", "Успешный ответ", "origin_status", ".*:2.."), ' +
-  '"hint", "Проверить авторизацию / доступ", "origin_status", ".*:(401|403)"), ' +
-  '"hint", "Маршрут или запрос клиента", "origin_status", ".*:(400|404|405|429)"), ' +
-  '"hint", "Ответ приложения", "origin_status", "python-api:5.."), ' +
-  '"hint", "Связь с upstream", "origin_status", "nginx-front:502"), ' +
-  '"hint", "Проверить upstream / таймаут", "origin_status", ".*:50[0-9]")';
+  // Later matching rules override earlier hints, so apply the 5xx fallback first.
+  local hints = [
+    { pattern: '.*:2..', text: 'Успешный ответ' },
+    { pattern: '.*:(401|403)', text: 'Проверить авторизацию / доступ' },
+    { pattern: '.*:(400|404|405)', text: 'Маршрут или запрос клиента' },
+    { pattern: '.*:429', text: 'Проверить лимит запросов' },
+    { pattern: '.*:5..', text: 'Проверить журналы NGINX и upstream' },
+    { pattern: 'python-api:5..', text: 'Ответ приложения' },
+    { pattern: 'nginx-front:502', text: 'Связь с upstream' },
+  ];
+  std.foldl(
+    function(expr, hint)
+      'label_replace(%s, "hint", "%s", "origin_status", "%s")' % [expr, hint.text, hint.pattern],
+    hints,
+    withHintBase,
+  );
 
 p.dashboard(
   uid='nginx-overview',
