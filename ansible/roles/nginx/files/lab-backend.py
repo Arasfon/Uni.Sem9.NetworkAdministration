@@ -14,6 +14,8 @@ from uuid import uuid4
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("LAB_BACKEND_PORT", "8080"))
 FAULT_CODES = (500, 502, 503)
+ALLOWED_CLIENTS = frozenset({"operator", "partner"})
+MAX_BODY_BYTES = 1_048_576
 
 
 class LabBackendHandler(BaseHTTPRequestHandler):
@@ -29,6 +31,8 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         request_id = (
             supplied_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", supplied_id) else uuid4().hex
         )
+        supplied_client = self.headers.get("X-Lab-Client", "")
+        client = supplied_client if supplied_client in ALLOWED_CLIENTS else "other"
         body = (json.dumps(payload) + "\n").encode("utf-8")
         # stdout is captured by systemd; flush each event for live journal inspection.
         print(
@@ -40,6 +44,8 @@ class LabBackendHandler(BaseHTTPRequestHandler):
                     "server": "lab-backend",
                     "uri_path": urlsplit(self.path).path,
                     "http_method": self.command,
+                    "client": client,
+                    "origin": "python-api",
                     "http_status": status,
                     "src": self.client_address[0],
                     "reason": payload.get("error", payload.get("status")),
@@ -54,18 +60,46 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_api(self, query: dict[str, list[str]]) -> None:
+    def _send_api(
+        self,
+        query: dict[str, list[str]],
+        *,
+        received: object = None,
+        has_body: bool = False,
+    ) -> None:
         if query.get("bad", [None])[0] == "1":
             self._send_json(400, {"error": "bad_request"})
             return
-        self._send_json(200, {"service": "api.lab", "endpoint": "/api", "status": "ok"})
+        payload: dict[str, object] = {
+            "service": "api.lab",
+            "endpoint": "/api",
+            "method": self.command,
+            "status": "ok",
+        }
+        if has_body:
+            payload["received"] = received
+        self._send_json(200, payload)
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlsplit(self.path)
-        if parsed.path == "/api":
-            self._send_api(parse_qs(parsed.query))
+        if parsed.path != "/api":
+            self._send_json(404, {"error": "not_found"})
             return
-        self._send_json(404, {"error": "not_found"})
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            content_length = 0
+        raw_body = self.rfile.read(max(0, min(content_length, MAX_BODY_BYTES)))
+        payload: object = None
+        if raw_body:
+            try:
+                payload = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "invalid_json"})
+                return
+
+        self._send_api(parse_qs(parsed.query), received=payload, has_body=bool(raw_body))
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlsplit(self.path)
