@@ -18,6 +18,7 @@ scrape_configs:
         labels:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
+          env: lab
 
   - job_name: nginx-log
     static_configs:
@@ -26,3 +27,4 @@ scrape_configs:
         labels:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
+          env: lab
