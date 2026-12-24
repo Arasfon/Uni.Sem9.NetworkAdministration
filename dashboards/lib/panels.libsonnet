@@ -5,6 +5,19 @@
     uid: 'prometheus',
   },
 
+  noSampleMappings:: [
+    { type: 'special', options: { match: 'null', result: { text: 'Нет выборки', color: 'gray' } } },
+    { type: 'special', options: { match: 'nan', result: { text: 'Нет выборки', color: 'gray' } } },
+  ],
+
+  countPercentagePair(panel, expr, color)::
+    local width = panel.gridPos.w / 2;
+    local paint(value) = value + { fieldConfig+: { defaults+: { color: { mode: 'fixed', fixedColor: color } } } };
+    [
+      paint($.statPanel(panel.id + 100, panel.title + ' · количество', expr, panel.gridPos + { w: width }, decimals=0)),
+      paint(panel + { gridPos+: { x: panel.gridPos.x + width, w: width } }),
+    ],
+
   dashboard(uid, title, tags=[], panels=[], templating=[]):: {
     uid: uid,
     title: title,
@@ -98,7 +111,7 @@
       defaults: {
         unit: unit,
         noValue: noValue,
-        mappings: mappings,
+        mappings: mappings + $.noSampleMappings,
         [if thresholds != null then 'thresholds']: thresholds,
         [if decimals != null then 'decimals']: decimals,
       },
@@ -126,6 +139,7 @@
         max: max,
         decimals: decimals,
         noValue: noValue,
+        mappings: $.noSampleMappings,
         thresholds: thresholds,
       },
       overrides: [],
@@ -154,6 +168,7 @@
         max: max,
         decimals: decimals,
         noValue: noValue,
+        mappings: $.noSampleMappings,
         thresholds: thresholds,
       },
       overrides: [],
@@ -184,7 +199,7 @@
       },
       tooltip: { mode: 'single' },
     },
-    fieldConfig: { defaults: { decimals: decimals }, overrides: [] },
+    fieldConfig: { defaults: { decimals: decimals, noValue: 'Нет выборки', mappings: $.noSampleMappings }, overrides: [] },
   },
 
   timeseriesPanel(id, title, expr, legendFormat, gridPos, unit='reqps', description='')::
@@ -212,10 +227,16 @@
     fieldConfig: {
       defaults: {
         unit: unit,
+        noValue: 'Нет выборки',
+        mappings: $.noSampleMappings,
+        [if unit == 'percent' || unit == 'ms' then 'decimals']: 1,
+        [if unit == 'percent' then 'min']: 0,
+        [if unit == 'percent' then 'max']: 100,
         custom: {
           drawStyle: 'line',
           lineWidth: 2,
           fillOpacity: 12,
+          spanNulls: false,
         },
       },
       overrides: [],
