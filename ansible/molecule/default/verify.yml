@@ -86,6 +86,24 @@
       loop_control:
         label: "{{ item.host }}{{ item.route }} -> {{ item.status }}"
 
+    - name: Reject unknown hosts and paths resembling valid endpoints
+      ansible.builtin.uri:
+        url: "http://127.0.0.1{{ item.path }}"
+        headers:
+          Host: "{{ item.host }}"
+          X-Request-ID: route-check
+        status_code: "{{ item.status }}"
+      register: route_check
+      failed_when: >-
+        route_check.status != item.status or
+        route_check.x_request_id | default('') != 'route-check'
+      loop:
+        - { host: unknown.lab, path: /health, status: 404 }
+        - { host: api.lab, path: /api-test, status: 404 }
+        - { host: api.lab, path: /admin-test, status: 404 }
+        - { host: api.lab, path: /api, status: 200 }
+        - { host: api.lab, path: /admin, status: 403 }
+
     - name: Check prometheus-nginxlog-exporter metrics
       ansible.builtin.uri:
         url: http://127.0.0.1:4040/metrics
