@@ -82,12 +82,14 @@ def test_response_matches_log(server, capsys, method, path, status, reason):
     assert body.get("error", body.get("status")) == reason
 
 
-def test_default_http_error_has_origin(server):
+def test_default_http_error_has_origin(server, capsys):
     with pytest.raises(HTTPError) as exc:
         urlopen(Request(server + "/api", method="PATCH"), timeout=3)
     with exc.value as response:
         assert response.status == 501
         assert response.headers.get_all("X-Lab-Origin") == ["python-api"]
+        request_id = response.headers["X-Request-ID"]
+    assert json.loads(capsys.readouterr().out)["request_id"] == request_id
 
 
 def test_post_api_accepts_json_payload(server, capsys):

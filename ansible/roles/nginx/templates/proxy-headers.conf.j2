@@ -1,0 +1,7 @@
+    proxy_set_header Host $host;
+    proxy_set_header X-Request-ID $lab_request_id;
+    proxy_set_header X-Lab-Client $client_group;
+    proxy_set_header X-Lab-Origin "";
+    proxy_hide_header X-Request-ID;
+    proxy_next_upstream off;
+    proxy_intercept_errors off;

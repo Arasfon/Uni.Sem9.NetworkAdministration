@@ -1,0 +1,79 @@
+---
+- name: Ensure {{ nginx_instance_name }} configuration directory exists
+  ansible.builtin.file:
+    path: "{{ nginx_instance.conf_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure {{ nginx_instance_name }} temporary directories exist
+  ansible.builtin.file:
+    path: "{{ nginx_instance.temp_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ nginx_user }}"
+    group: "{{ nginx_group }}"
+    mode: "0750"
+  loop:
+    - client_body
+    - proxy
+    - fastcgi
+    - uwsgi
+    - scgi
+
+- name: Ensure {{ nginx_instance_name }} log files are readable by exporter
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: touch
+    owner: "{{ nginx_user }}"
+    group: "{{ nginx_group }}"
+    mode: "0640"
+    access_time: preserve
+    modification_time: preserve
+  loop:
+    - "{{ nginx_instance.access_log }}"
+    - "{{ nginx_instance.request_log }}"
+    - "{{ nginx_instance.error_log }}"
+
+- name: Deploy {{ nginx_instance_name }} main configuration
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ nginx_instance.config }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "{{ 'Restart nginx' if nginx_instance_name == 'front' else 'Restart nginx-back' }}"
+
+- name: Deploy {{ nginx_instance_name }} stub_status endpoint
+  ansible.builtin.template:
+    src: basic_status.conf.j2
+    dest: "{{ nginx_instance.conf_dir }}/basic_status.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "{{ 'Restart nginx' if nginx_instance_name == 'front' else 'Restart nginx-back' }}"
+
+- name: Deploy front virtual hosts
+  ansible.builtin.template:
+    src: vhosts.conf.j2
+    dest: "{{ nginx_instance.conf_dir }}/vhosts.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_instance_name == 'front'
+  notify: Restart nginx
+
+- name: Deploy back virtual hosts
+  ansible.builtin.template:
+    src: vhosts-back.conf.j2
+    dest: "{{ nginx_instance.conf_dir }}/vhosts.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_instance_name == 'back'
+  notify: Restart nginx-back
+
+- name: Validate {{ nginx_instance_name }} configuration syntax
+  ansible.builtin.command:
+    cmd: "nginx -t -c {{ nginx_instance.config }}"
+  changed_when: false

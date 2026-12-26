@@ -1,0 +1,30 @@
+{% set nginx_origin_role = 'nginx-back' %}
+{% include 'default-server.conf.j2' %}
+server {
+    listen {{ nginx_instance.listen }};
+    server_name app.lab;
+    add_header X-Request-ID $lab_request_id always;
+{% include 'origin-server.conf.j2' %}
+    set $route "unknown";
+    location = / {
+        set $route ui;
+        root {{ nginx_web_root }};
+        try_files /index.html =404;
+    }
+    location / { return 404; }
+}
+server {
+    listen {{ nginx_instance.listen }};
+    server_name api.lab;
+    add_header X-Request-ID $lab_request_id always;
+{% include 'origin-server.conf.j2' %}
+{% include 'proxy-headers.conf.j2' %}
+    set $route "unknown";
+{% for route in ['api','fault','slow','limited'] %}
+    location = /{{ route }} {
+        set $route {{ 'unknown' if route == 'limited' else route }};
+        proxy_pass http://python_api;
+    }
+{% endfor %}
+    location / { return 404; }
+}

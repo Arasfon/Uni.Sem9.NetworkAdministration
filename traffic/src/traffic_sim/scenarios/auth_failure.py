@@ -23,7 +23,7 @@ class AuthFailureScenario:
                 "Login attempt with expired/invalid bearer token",
                 {"Authorization": "Bearer expired-token"},
             ),
-            ("GET", app_host, "/admin", 403, "Regular user attempting to access /admin", {}),
+            ("GET", api_host, "/admin", 403, "Regular user attempting to access /admin", {}),
         ]
         method, host, location, status, purpose, headers = patterns[self._counter % len(patterns)]
         self._counter += 1

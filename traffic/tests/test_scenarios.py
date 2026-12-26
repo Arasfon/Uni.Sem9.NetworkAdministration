@@ -40,3 +40,17 @@ def test_proxy_chain_covers_get_and_post_api() -> None:
     assert any(req.method == "GET" and req.location == "/api" for req in requests)
     assert any(req.method == "POST" and req.location == "/api" for req in requests)
     assert all(req.expected_status == 200 for req in requests if req.location == "/api")
+
+def test_proxy_chain_covers_local_errors_and_upstream_timeout() -> None:
+    from traffic_sim.scenarios.proxy_chain import ProxyChainScenario
+
+    scenario = ProxyChainScenario()
+    cases = [scenario.next_request(["app.lab", "api.lab"]) for _ in range(11)]
+    assert {(r.virtual_host, r.location, r.expected_status) for r in cases} >= {
+        ("app.lab", "/health", 200),
+        ("api.lab", "/admin", 403),
+        ("api.lab", "/fault?code=502", 502),
+        ("api.lab", "/slow?delay=3", 504),
+        ("api.lab", "/api-test", 404),
+        ("api.lab", "/admin-test", 404),
+    }

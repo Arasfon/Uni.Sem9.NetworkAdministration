@@ -2,7 +2,7 @@
 {
   datasource:: {
     type: 'prometheus',
-    uid: 'prometheus',
+    uid: '${prom}',
   },
 
   dashboard(uid, title, tags=[], panels=[], templating=[]):: {

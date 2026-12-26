@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from typing import Self
 
 import httpx
 
@@ -19,7 +20,7 @@ class HttpTransport:
         self._base_url = base_url.rstrip("/")
         self._client = httpx.AsyncClient(timeout=timeout_seconds, transport=transport)
 
-    async def __aenter__(self) -> HttpTransport:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
@@ -33,14 +34,11 @@ class HttpTransport:
         phase_name: str = "",
     ) -> RequestEvent:
         request_id = str(uuid.uuid4())
-        headers = {
-            "Host": planned.virtual_host,
-            "X-Request-ID": request_id,
-            **planned.headers,
-        }
         url = f"{self._base_url}{planned.location}"
-        # Replace case variants so the wire value always matches the JSONL event.
-        request_headers = httpx.Headers(headers)
+        # Canonical values override any case variant from a scenario.
+        request_headers = httpx.Headers(planned.headers)
+        request_headers["Host"] = planned.virtual_host
+        request_headers["X-Request-ID"] = request_id
         request_headers["X-Lab-Client"] = planned.client
         start = time.perf_counter()
         actual_status: int | None = None
@@ -55,6 +53,7 @@ class HttpTransport:
         duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
         return RequestEvent(
             request_id=request_id,
+            target=url,
             scenario=scenario_name,
             purpose=planned.purpose,
             client=planned.client,

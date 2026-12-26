@@ -1,7 +1,7 @@
 user {{ nginx_user }};
 worker_processes auto;
-error_log /var/log/nginx/error.log notice;
-pid /run/nginx.pid;
+error_log {{ nginx_instance.error_log }} notice;
+pid {{ nginx_instance.pid_file }};
 
 events {
     worker_connections 1024;
@@ -10,44 +10,57 @@ events {
 http {
     include /etc/nginx/mime.types;
     default_type application/octet-stream;
+{% if nginx_instance_name == 'front' %}
     limit_req_zone $binary_remote_addr zone=limited_api:1m rate=1r/s;
-
+{% endif %}
     map $http_x_request_id $lab_request_id {
         default $request_id;
         "~^[A-Za-z0-9_-]{1,64}$" $http_x_request_id;
     }
-
-    # A connection failure has no upstream headers. An unmarked HTTP response does.
-    map $upstream_header_time $unmarked_origin {
-        "" nginx-front;
-        "-" nginx-front;
-        default unknown;
+    map $request_uri $lab_uri_path {
+        ~^([^?]*) $1;
+        default $uri;
     }
-
-    map $upstream_http_x_lab_origin $origin {
-        "" $unmarked_origin;
-        python-api python-api;
-        nginx-back nginx-back;
-        default unknown;
+    map $host $vhost {
+        default other;
+        app.lab app.lab;
+        api.lab api.lab;
     }
+    map $http_x_lab_client $client_group {
+        default other;
+        operator operator;
+        partner partner;
+    }
+{% set nginx_origin_role = 'nginx-' ~ nginx_instance_name %}
+{% include 'origin-map.conf.j2' %}
 
-    # Structured log format consumed by prometheus-nginxlog-exporter.
-    # Normalized $route avoids high-cardinality Prometheus label explosion.
-    log_format lab_metrics '$remote_addr - $host "$route" $origin "$request_method $request_uri $server_protocol" '
-                           '$status $body_bytes_sent $request_time "$lab_request_id" "$http_user_agent"';
-
+    log_format lab_metrics '$vhost $route $client_group $origin $status $request_time';
     log_format lab_requests escape=json
         '{"timestamp":"$time_iso8601","request_id":"$lab_request_id",'
-        '"host":"$host","server":"$server_name","uri_path":"$uri","origin":"$origin",'
-        '"http_method":"$request_method","http_status":$status,"src":"$remote_addr",'
-        '"upstream_addr":"$upstream_addr","upstream_status":"$upstream_status",'
-        '"upstream_response_time":"$upstream_response_time"}';
+        '"role":"nginx-{{ nginx_instance_name }}","host":"$host","server":"$server_name",'
+        '"uri_path":"$lab_uri_path","http_method":"$request_method","http_status":$status,'
+        '"src":"$remote_addr","client":"$client_group","route":"$route",'
+        '"origin":"$origin","duration":$request_time,"upstream_addr":"$upstream_addr",'
+        '"upstream_status":"$upstream_status","upstream_response_time":"$upstream_response_time"}';
 
-    access_log /var/log/nginx/access.log lab_metrics;
-    access_log /var/log/nginx/requests.json.log lab_requests;
+    access_log {{ nginx_instance.access_log }} lab_metrics;
+    access_log {{ nginx_instance.request_log }} lab_requests;
+    client_body_temp_path {{ nginx_instance.temp_dir }}/client_body;
+    proxy_temp_path {{ nginx_instance.temp_dir }}/proxy;
+    fastcgi_temp_path {{ nginx_instance.temp_dir }}/fastcgi;
+    uwsgi_temp_path {{ nginx_instance.temp_dir }}/uwsgi;
+    scgi_temp_path {{ nginx_instance.temp_dir }}/scgi;
 
+{% if nginx_instance_name == 'front' %}
+    upstream nginx_back {
+        server 127.0.0.1:{{ nginx_instances.back.port }};
+    }
+{% else %}
+    upstream python_api {
+        server 127.0.0.1:{{ nginx_backend_port }};
+    }
+{% endif %}
     sendfile on;
     keepalive_timeout 65;
-
-    include /etc/nginx/conf.d/*.conf;
+    include {{ nginx_instance.conf_dir }}/*.conf;
 }

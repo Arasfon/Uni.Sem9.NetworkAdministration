@@ -26,9 +26,9 @@ groups:
 
       - alert: NginxHigh5xxRatio
         expr: |
-          sum by (host) (rate(nginx_http_response_count_total{status=~"5.."}[1m]))
+          sum by (host) (rate(nginx_http_response_count_total{layer="front",status=~"5.."}[1m]))
             /
-          sum by (host) (rate(nginx_http_response_count_total[1m]))
+          sum by (host) (rate(nginx_http_response_count_total{layer="front"}[1m]))
             > 0.05
         for: 1m
         labels:
@@ -38,7 +38,7 @@ groups:
           description: "Backend failure: 5xx ratio is {{ $value | humanizePercentage }}."
 
       - alert: NginxAuthFailureSpike
-        expr: sum by (host) (rate(nginx_http_response_count_total{status=~"401|403"}[1m])) > 1
+        expr: sum by (host) (rate(nginx_http_response_count_total{layer="front",status=~"401|403"}[1m])) > 1
         for: 30s
         labels:
           severity: warning
@@ -47,7 +47,7 @@ groups:
           description: "{{ $value | humanize }} req/s answered with 401/403 over the last minute."
 
       - alert: NginxScannerActivity
-        expr: sum by (host) (rate(nginx_http_response_count_total{status="404", route="unknown"}[1m])) > 1
+        expr: sum by (host) (rate(nginx_http_response_count_total{layer="front",status="404", route="unknown"}[1m])) > 1
         for: 30s
         labels:
           severity: warning
@@ -58,7 +58,7 @@ groups:
       - alert: NginxHighLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (le, host) (rate(nginx_http_response_time_seconds_hist_bucket[1m]))
+            sum by (le, host) (rate(nginx_http_response_time_seconds_hist_bucket{layer="front"}[1m]))
           ) > 1
         for: 1m
         labels:

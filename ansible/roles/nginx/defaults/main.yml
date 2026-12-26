@@ -8,3 +8,27 @@ nginx_web_root: /var/www/lab
 nginx_vhosts:
   - app.lab
   - api.lab
+
+nginx_instances:
+  front:
+    port: 80
+    listen: "80"
+    config: /etc/nginx/nginx.conf
+    conf_dir: /etc/nginx/conf.d
+    pid_file: /run/nginx-front.pid
+    access_log: /var/log/nginx/access.log
+    request_log: /var/log/nginx/requests.json.log
+    error_log: /var/log/nginx/error.log
+    temp_dir: /var/cache/nginx/front
+    stub_status_port: "{{ nginx_stub_status_port }}"
+  back:
+    port: 8081
+    listen: "127.0.0.1:8081"
+    config: /etc/nginx/nginx-back.conf
+    conf_dir: /etc/nginx/back.d
+    pid_file: /run/nginx-back.pid
+    access_log: /var/log/nginx/back-access.log
+    request_log: /var/log/nginx/back-requests.json.log
+    error_log: /var/log/nginx/back-error.log
+    temp_dir: /var/cache/nginx/back
+    stub_status_port: 7444
