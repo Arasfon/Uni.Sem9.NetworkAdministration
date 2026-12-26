@@ -2,6 +2,10 @@
 
 NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGINX instances, two stub exporters and a shared log exporter, Jsonnet dashboards, and a modular Python HTTP traffic simulator.
 
+### Grafana Dashboard
+
+![NGINX Dashboard](docs/images/GrafanaMetrics.png)
+
 ## Repository Layout
 
 - `flake.nix` / `Makefile` — Reproducible Nix `devShell` and task wrappers (`up`, `deploy`, `ssh`, `down`, `lint`, `test`, `molecule`, `dashboards`, `dashboards-check`).
@@ -12,10 +16,6 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 - `.github/workflows/ci.yml` — Automated PR checks (`traffic`, `ansible` + Molecule, `dashboards`, `infra`).
 
 ---
-
-### Grafana Dashboard
-
-![NGINX Dashboard](docs/images/GrafanaMetrics.png)
 
 ## 1. Prerequisites by Host OS
 
