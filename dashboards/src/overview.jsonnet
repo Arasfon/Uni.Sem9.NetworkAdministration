@@ -21,17 +21,15 @@ local slowRatio(by='', threshold='0.25', window='$__range', fn='increase') =
   ratio('(' + total + ') - (' + aggregate(histBucket, by, ', le="' + threshold + '"', window, fn) + ')', total);
 local quantileMs(value) =
   '(1000 * histogram_quantile(' + std.toString(value) + ', ' + aggregate(histBucket, 'le', window=rateWindow, fn='rate') + ')) and (' + aggregate(timeCount, window=rateWindow, fn='rate') + ' > 0)';
-local sources(expr) = 'sum by (source) (label_replace(label_replace(label_replace(' + expr +
-  ', "source", "$1", "origin", "(.*)"), "source", "NGINX", "origin", "nginx.*"), "source", "Python API", "origin", "python-api"))';
 
 local routeTableExpr =
   local raw = 'round(sum by (host, route, client, origin, status) (increase(' + count + '{' + baseFilter + '}[$__range]))) > 0';
   local withPath =
     'label_replace(' +
     'label_replace(' +
-    'label_replace(' + raw + ', "path", "Неизвестный источник", "origin", ".*"), ' +
-    '"path", "NGINX", "origin", "nginx.*"), ' +
-    '"path", "NGINX → Python API", "origin", "python-api")';
+    'label_replace(' + raw + ', "path", "Фронт → Внутренний NGINX → Python API", "origin", "python-api"), ' +
+    '"path", "Фронт → Внутренний NGINX", "origin", "nginx-back"), ' +
+    '"path", "Фронт", "origin", "nginx-front")';
   local withHintBase = 'label_join(' + withPath + ', "origin_status", ":", "origin", "status")';
   // Later matching rules override earlier hints, so apply the 5xx fallback first.
   local hints = [
@@ -41,7 +39,7 @@ local routeTableExpr =
     { pattern: '.*:429', text: 'Проверить лимит запросов' },
     { pattern: '.*:5..', text: 'Проверить журналы NGINX и upstream' },
     { pattern: 'python-api:5..', text: 'Ответ приложения' },
-    { pattern: 'nginx.*:502', text: 'Связь с upstream' },
+    { pattern: 'nginx-front:502', text: 'Связь с upstream' },
   ];
   std.foldl(
     function(expr, hint)
@@ -64,27 +62,39 @@ local dashboard = p.dashboard(
     // ===== Экран 1: Текущее состояние и локализация проблемы =====
     p.statPanel(
       id=1,
-      title='NGINX',
-      expr='nginx_up{job="nginx", env=~"$env"} * on(instance, env) up{job="nginx", env=~"$env"}',
-      gridPos={ h: 4, w: 4, x: 0, y: 0 },
+      title='Входной NGINX',
+      expr='nginx_up{job="nginx", env=~"$env", role="nginx-front"} * on(instance, env, role) up{job="nginx", env=~"$env", role="nginx-front"}',
+      gridPos={ h: 4, w: 6, x: 0, y: 0 },
       thresholds=p.availThresholds,
       mappings=p.availMappings,
+      noValue='НЕДОСТУПЕН',
       description='Текущая доступность входного NGINX (nginx_up * up).',
+    ),
+    p.statPanel(
+      id=2,
+      title='Внутренний NGINX',
+      expr='nginx_up{job="nginx", env=~"$env", role="nginx-back"} * on(instance, env, role) up{job="nginx", env=~"$env", role="nginx-back"}',
+      gridPos={ h: 4, w: 6, x: 6, y: 0 },
+      thresholds=p.availThresholds,
+      mappings=p.availMappings,
+      noValue='Один NGINX',
+      description='Текущая доступность внутреннего NGINX (nginx_up * up).',
     ),
     p.statPanel(
       id=3,
       title='Экспортер журналов',
       expr='up{job="nginx-log", env=~"$env"}',
-      gridPos={ h: 4, w: 4, x: 8, y: 0 },
+      gridPos={ h: 4, w: 6, x: 12, y: 0 },
       thresholds=p.availThresholds,
       mappings=p.availMappings,
+      noValue='НЕДОСТУПЕН',
       description='Текущая доступность prometheus-nginxlog-exporter (up{job="nginx-log"}).',
     ),
     p.statPanel(
       id=4,
       title='Входящий поток',
       expr=allRate,
-      gridPos={ h: 4, w: 4, x: 12, y: 0 },
+      gridPos={ h: 4, w: 6, x: 18, y: 0 },
       unit='reqps',
       decimals=1,
       description='Текущая интенсивность запросов в секунду за $__rate_interval.',
@@ -112,8 +122,8 @@ local dashboard = p.dashboard(
     p.timeseriesPanel(
       id=7,
       title='Кто ответил клиенту · запросы/с',
-      expr=sources(aggregate(by='origin', window=rateWindow, fn='rate')),
-      legendFormat='{{source}}',
+      expr=aggregate(by='origin', window=rateWindow, fn='rate'),
+      legendFormat='{{origin}}',
       gridPos={ h: 8, w: 12, x: 0, y: 4 },
       unit='reqps',
       description='Интенсивность ответов по источнику (origin).',
@@ -121,8 +131,8 @@ local dashboard = p.dashboard(
     p.timeseriesPanel(
       id=8,
       title='Где возникли 5xx · запросы/с',
-      expr=sources(errors('5..', 'origin', window=rateWindow, fn='rate')),
-      legendFormat='{{source}}',
+      expr=errors('5..', 'origin', window=rateWindow, fn='rate'),
+      legendFormat='{{origin}}',
       gridPos={ h: 8, w: 12, x: 12, y: 4 },
       unit='reqps',
       description='Интенсивность серверных ошибок 5xx в разрезе источника ответа (origin).',
@@ -184,11 +194,12 @@ local dashboard = p.dashboard(
     ),
     p.timeseriesPanel(
       id=10,
-      title='Входящий поток · запросы/с',
-      expr=allRate,
-      legendFormat='NGINX',
+      title='Входящий поток по прокси · запросы/с',
+      expr=aggregate(by='role', window=rateWindow, fn='rate'),
+      legendFormat='{{role}}',
       gridPos={ h: 8, w: 12, x: 0, y: 21 },
       unit='reqps',
+      description='Входящий поток запросов на каждом экземпляре NGINX (после разделения появятся линии фронта и бэка).',
     ),
     p.timeseriesPanel(
       id=11,
@@ -219,11 +230,19 @@ local dashboard = p.dashboard(
     ),
     p.gaugePanel(
       id=14,
-      title='Доступность NGINX (за период)',
-      expr='100 * avg_over_time((nginx_up{job="nginx", env=~"$env"} * on(instance, env) up{job="nginx", env=~"$env"})[$__range:])',
+      title='Фронт · доступность (за период)',
+      expr='100 * avg_over_time((nginx_up{job="nginx", env=~"$env", role="nginx-front"} * on(instance, env, role) up{job="nginx", env=~"$env", role="nginx-front"})[$__range:])',
       gridPos={ h: 5, w: 6, x: 12, y: 29 },
       thresholds=p.okRatioThresholds,
       description='Средний процент успешных проверок nginx_up для входного NGINX за выбранный период.',
+    ),
+    p.gaugePanel(
+      id=15,
+      title='Внутренний NGINX · доступность',
+      expr='100 * avg_over_time((nginx_up{job="nginx", env=~"$env", role="nginx-back"} * on(instance, env, role) up{job="nginx", env=~"$env", role="nginx-back"})[$__range:])',
+      gridPos={ h: 5, w: 6, x: 18, y: 29 },
+      thresholds=p.okRatioThresholds,
+      description='Средний процент успешных проверок nginx_up для внутреннего NGINX за выбранный период.',
     ),
     p.pieChartPanel(
       id=16,
@@ -267,8 +286,8 @@ local dashboard = p.dashboard(
     p.timeseriesPanel(
       id=20,
       title='502 · кто сформировал ответ',
-      expr=sources(ratio('(' + errors('502', 'origin', window=rateWindow, fn='rate') + ') or (0 * (' + aggregate(by='origin', window=rateWindow, fn='rate') + '))', allRate, match='on() group_left() ')),
-      legendFormat='{{source}}',
+      expr=ratio('(' + errors('502', 'origin', window=rateWindow, fn='rate') + ') or (0 * (' + aggregate(by='origin', window=rateWindow, fn='rate') + '))', allRate, match='on() group_left() '),
+      legendFormat='{{origin}}',
       gridPos={ h: 7, w: 8, x: 8, y: 42 },
       unit='percent',
       description='Доля ответов 502 от каждого источника (origin) в общем входящем потоке.',
@@ -350,26 +369,27 @@ local dashboard = p.dashboard(
     ),
     p.timeseriesPanel(
       id=29,
-      title='Доступность NGINX · история',
-      expr='100 * nginx_up{job="nginx", env=~"$env"} * on(instance, env) up{job="nginx", env=~"$env"}',
-      legendFormat='NGINX',
+      title='Доступность прокси · история',
+      expr='100 * nginx_up{job="nginx", env=~"$env"} * on(instance, env, role) up{job="nginx", env=~"$env", role=~".+"}',
+      legendFormat='{{role}}',
       gridPos={ h: 8, w: 8, x: 0, y: 61 },
       unit='percent',
       description='История доступности NGINX (100% — доступен, 0% — отказ).',
     ),
     p.timeseriesPanel(
       id=30,
-      title='Доля ответов 5xx',
-      expr=statusRatio('5..'),
-      legendFormat='NGINX',
+      title='5xx · доля на каждом прокси',
+      expr=statusRangeRatio('5..', 'role'),
+      legendFormat='{{role}}',
       gridPos={ h: 8, w: 8, x: 8, y: 61 },
       unit='percent',
+      description='Процент 5xx на каждом прокси относительно собственного трафика.',
     ),
     p.timeseriesPanel(
       id=31,
-      title='Активные соединения',
+      title='Активные соединения · по прокси',
       expr='nginx_connections_active{job="nginx", env=~"$env"}',
-      legendFormat='NGINX',
+      legendFormat='{{role}}',
       gridPos={ h: 8, w: 8, x: 16, y: 61 },
       unit='short',
       description='Число активных соединений NGINX из stub_status.',
@@ -378,10 +398,10 @@ local dashboard = p.dashboard(
 );
 
 local position(panel) =
-  if panel.id <= 4 then panel.gridPos + { w: 8, x: if panel.id == 1 then 0 else (panel.id - 2) * 8 }
+  if panel.id <= 4 then panel.gridPos + { w: 6, x: (panel.id - 1) * 6 }
   else if panel.id <= 6 then panel.gridPos + { w: 12, x: (panel.id - 5) * 12, y: 4 }
   else if panel.id <= 11 then panel.gridPos + { y: panel.gridPos.y + 4 }
-  else if panel.id <= 14 then panel.gridPos + { w: 8, x: (panel.id - 12) * 8, y: 33 }
+  else if panel.id <= 15 then panel.gridPos + { w: 6, x: (panel.id - 12) * 6, y: 33 }
   else panel.gridPos + { y: panel.gridPos.y + 4 };
 local prepare(panel) = panel + { gridPos: position(panel) };
 

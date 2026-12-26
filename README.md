@@ -223,7 +223,7 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 - Traffic without errors shows `0%`; no traffic or missing metrics show `Нет выборки`. Latencies use milliseconds.
 - Calculation tests: `jsonnet -J dashboards/lib dashboards/tests/calculations.jsonnet > /tmp/dashboard-tests.json`, then `promtool test rules /tmp/dashboard-tests.json`.
 
-- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
+- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and the unified dashboard (`NGINX Unified Dashboard`, uid `nginx-overview`) are auto-provisioned in the **NGINX** folder.
 - Accounts and permissions (`ansible/roles/monitoring/defaults/main.yml`):
   - `admin` (Admin) — full access; can edit dashboards and datasources.
   - `viewer` (Viewer) — can open dashboards and Explore, but cannot save or create anything (the API returns `403`).
