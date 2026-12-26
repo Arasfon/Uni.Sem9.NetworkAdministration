@@ -69,7 +69,7 @@ p.dashboard(
       current: { text: 'Prometheus', value: 'prometheus' }, refresh: 1 },
     p.queryVar('env', 'Контур', 'label_values(' + count + '{job="nginx-log", layer="front"}, env)') + { allValue: '.*' },
     p.queryVar('host', 'Хост', 'label_values(' + count + '{job="nginx-log", layer="front", env=~"$env"}, host)') + { allValue: '.*' },
-    p.queryVar('client', 'Клиент', 'label_values(' + count + '{job="nginx-log", layer="front", env=~"$env"}, client)') + { allValue: '.*' },
+    p.queryVar('client', 'Клиент', 'label_values(' + count + '{job="nginx-log", layer="front", env=~"$env", host=~"$host"}, client)') + { allValue: '.*' },
     p.queryVar('route', 'Маршрут', 'label_values(' + count + '{job="nginx-log", layer="front", env=~"$env", host=~"$host", client=~"$client"}, route)') + { allValue: '.*' },
   ],
   panels=[

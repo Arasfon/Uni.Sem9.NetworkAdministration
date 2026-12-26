@@ -18,7 +18,7 @@ namespace "{{ namespace }}" {
   }
   relabel "route" {
     from = "route"
-    whitelist = ["ui", "health", "api", "admin", "fault", "slow", "unknown"]
+    whitelist = ["ui", "health", "api", "admin", "fault", "slow", "unknown", "other"]
   }
   relabel "client" {
     from = "client_group"

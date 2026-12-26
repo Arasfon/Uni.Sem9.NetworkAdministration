@@ -161,7 +161,11 @@ make ssh HOST=a CMD='uptime' # Run a one-off command
 ### Verify `server-A` internals
 
 ```bash
+<<<<<<< HEAD
 # NGINX workers and all exporters must run as nginx:nginx
+=======
+# NGINX and all three exporter processes must run as nginx:nginx
+>>>>>>> upstream/main
 make ssh HOST=a CMD='ps -eo user,group,comm | grep -E "nginx|exporter"'
 
 # Local metrics & stub_status endpoints
@@ -179,6 +183,7 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 
 | Service | Address / Port | Scope | Notes |
 |---|---|---|---|
+<<<<<<< HEAD
 | **Front NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | Exact routes; see integration guide below |
 | **Front `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
 | **Front stub exporter** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
@@ -186,9 +191,28 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 | **Python** | `http://127.0.0.1:8080` | server-A localhost only | API |
 | **Back stub_status** | `http://127.0.0.1:7444/stub_status` | server-A localhost only | Back NGINX |
 | **Back stub exporter** | `http://127.0.0.1:9114/metrics` | server-A localhost only | job=nginx, layer=back |
+=======
+| **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | `app.lab/` serves the lab HTML page; routes also include `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, and `/slow` |
+| **NGINX `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
+| **`nginx-prometheus-exporter`** (front) | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Uses port 7443; `job="nginx", layer="front"` |
+| **`nginx-prometheus-exporter-back`** | `http://127.0.0.1:9114/metrics` | `server-A` localhost only | Uses port 7444; `job="nginx", layer="back"` |
+>>>>>>> upstream/main
 | **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |
-| **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` and `nginx-log` should be **`UP`** |
+| **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` targets and the `nginx-log` target should be **`UP`** |
 | **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Admin: **`admin` / `admin`**, read-only: **`viewer` / `viewer-lab`** |
+
+The front and back exporters share the installed binary but run as separate systemd services.
+In Prometheus, query `up{job="nginx"}` to check both exporter targets and
+`nginx_up{job="nginx"}` to check whether each exporter can read its NGINX status endpoint.
+The two targets have `env="lab"`; `layer` identifies the front or back, and `role` is retained for existing dashboards.
+Until the internal NGINX exposes `http://127.0.0.1:7444/stub_status`, the back exporter
+is expected to report `nginx_up 0` even when Prometheus successfully scrapes it (`up 1`).
+
+The `nginx-log` scrape job renames `internal_*` metrics to `nginx_*` before ingestion.
+Once both log exporter namespaces are configured, query the same metric name for
+either layer, for example `nginx_http_response_count_total{layer="back"}`.
+The rule preserves all other labels, including `layer`, and leaves existing
+`nginx_*` metric names unchanged.
 
 ### Prometheus Alerts
 
