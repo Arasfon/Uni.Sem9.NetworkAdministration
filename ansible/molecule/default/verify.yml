@@ -321,6 +321,7 @@
         that:
           - >-
             nginx_log_scrape_config.metric_relabel_configs
+            | selectattr('source_labels', 'defined')
             | selectattr('source_labels', 'equalto', ['__name__'])
             | selectattr('regex', 'equalto', 'internal_(.*)')
             | selectattr('target_label', 'equalto', '__name__')
