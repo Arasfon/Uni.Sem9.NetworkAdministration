@@ -1,5 +1,5 @@
 ---
-- name: Ensure {{ nginx_instance_name }} configuration directory exists
+- name: Ensure configuration directory exists for {{ nginx_instance_name }}
   ansible.builtin.file:
     path: "{{ nginx_instance.conf_dir }}"
     state: directory
@@ -7,7 +7,7 @@
     group: root
     mode: "0755"
 
-- name: Ensure {{ nginx_instance_name }} temporary directories exist
+- name: Ensure temporary directories exist for {{ nginx_instance_name }}
   ansible.builtin.file:
     path: "{{ nginx_instance.temp_dir }}/{{ item }}"
     state: directory
@@ -21,7 +21,7 @@
     - uwsgi
     - scgi
 
-- name: Ensure {{ nginx_instance_name }} log files are readable by exporter
+- name: Ensure log files are readable by exporter for {{ nginx_instance_name }}
   ansible.builtin.file:
     path: "{{ item }}"
     state: touch
@@ -35,7 +35,7 @@
     - "{{ nginx_instance.request_log }}"
     - "{{ nginx_instance.error_log }}"
 
-- name: Deploy {{ nginx_instance_name }} main configuration
+- name: Deploy main configuration for {{ nginx_instance_name }}
   ansible.builtin.template:
     src: nginx.conf.j2
     dest: "{{ nginx_instance.config }}"
@@ -44,7 +44,7 @@
     mode: "0644"
   notify: "{{ 'Restart nginx' if nginx_instance_name == 'front' else 'Restart nginx-back' }}"
 
-- name: Deploy {{ nginx_instance_name }} stub_status endpoint
+- name: Deploy stub_status endpoint for {{ nginx_instance_name }}
   ansible.builtin.template:
     src: basic_status.conf.j2
     dest: "{{ nginx_instance.conf_dir }}/basic_status.conf"
@@ -73,7 +73,7 @@
   when: nginx_instance_name == 'back'
   notify: Restart nginx-back
 
-- name: Validate {{ nginx_instance_name }} configuration syntax
+- name: Validate configuration syntax for {{ nginx_instance_name }}
   ansible.builtin.command:
     cmd: "nginx -t -c {{ nginx_instance.config }}"
   changed_when: false
