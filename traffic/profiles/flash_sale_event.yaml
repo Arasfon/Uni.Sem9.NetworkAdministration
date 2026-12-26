@@ -1,0 +1,20 @@
+name: "Flash Sale Event with Opportunistic Attack"
+description: "Simulates normal traffic, followed by a legitimate flash sale spike (testing rate limits/429s), followed by a vulnerability scanner trying to exploit the busy server."
+target:
+  base_url: "http://192.168.150.10" # Замените на реальный IP server-A, если он другой
+  allowlist:
+    - "app.lab"
+    - "api.lab"
+phases:
+  - name: "warmup"
+    scenario: "normal"
+    duration_seconds: 15
+    rps: 2
+  - name: "flash_sale_spike"
+    scenario: "flash-sale"
+    duration_seconds: 30
+    rps: 15  # Высокая нагрузка, должна спровоцировать 429 ошибки, если работает rate-limit
+  - name: "opportunistic_attack"
+    scenario: "scanner-attack"
+    duration_seconds: 20
+    rps: 5
