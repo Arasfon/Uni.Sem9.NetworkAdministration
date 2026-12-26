@@ -25,12 +25,13 @@ class FlashSaleScenario:
         method, location, expected_status, purpose = patterns[self._counter % len(patterns)]
         self._counter += 1
 
+        target_host = allowed_hosts[0] if location == "/health" else api_host
         return PlannedRequest(
             client="partner" if location != "/health" else "operator",
             method=method,
-            virtual_host=allowed_hosts[0] if location == "/health" else api_host,
+            virtual_host=target_host,
             location=location,
-            purpose=f"{purpose} on {api_host}{location}",
+            purpose=f"{purpose} on {target_host}{location}",
             expected_status=expected_status,
             headers={"User-Agent": "Mozilla/5.0 (FlashSaleBot/1.0; +http://example.com/bot)"},
         )

@@ -209,7 +209,7 @@ local dashboard = p.dashboard(
       legendFormat='{{layer}}',
       gridPos={ h: 8, w: 12, x: 0, y: 21 },
       unit='reqps',
-      description='Входящий поток запросов на каждом экземпляре NGINX (после разделения появятся линии фронта и бэка).',
+      description='Входящий поток запросов на каждом экземпляре NGINX (front и back).',
     ),
     p.timeseriesPanel(
       id=11,
