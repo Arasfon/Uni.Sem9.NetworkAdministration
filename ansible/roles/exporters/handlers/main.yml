@@ -1,9 +1,13 @@
 ---
-- name: Restart nginx-prometheus-exporter
+- name: Restart nginx-prometheus-exporters
   ansible.builtin.systemd_service:
-    name: nginx-prometheus-exporter
+    name: "{{ exporters_nginx_instance.service }}"
     state: restarted
     daemon_reload: true
+  loop: "{{ exporters_nginx_exporter_instances }}"
+  loop_control:
+    loop_var: exporters_nginx_instance
+    label: "{{ exporters_nginx_instance.layer }}"
 
 - name: Restart prometheus-nginxlog-exporter
   ansible.builtin.systemd_service:

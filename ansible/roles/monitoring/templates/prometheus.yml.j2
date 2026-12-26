@@ -18,6 +18,14 @@ scrape_configs:
         labels:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
+          layer: front
+          env: lab
+      - targets:
+          - "{{ monitoring_nginx_back_exporter_target }}"
+        labels:
+          node: {{ monitoring_nginx_node | tojson }}
+          role: nginx-back
+          layer: back
           env: lab
 
   - job_name: nginx-log
@@ -28,3 +36,9 @@ scrape_configs:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
           env: lab
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'internal_(.*)'
+        target_label: __name__
+        replacement: 'nginx_${1}'
+        action: replace
