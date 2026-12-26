@@ -46,7 +46,7 @@ p.dashboard(
   title='NGINX Unified Dashboard',
   tags=['nginx', 'overview', 'unified'],
   templating=[
-    p.queryVar('env', 'Контур', 'label_values(' + count + '{job="nginx-log"}, env)'),
+    p.queryVar('env', 'Контур', 'label_values(' + count + '{job="nginx-log"}, env)') + { allValue: '.*' },
     p.queryVar('host', 'Хост', 'label_values(' + count + '{job="nginx-log", env=~"$env"}, host)') + { allValue: '.*' },
     p.queryVar('client', 'Клиент', 'label_values(' + count + '{job="nginx-log", env=~"$env", host=~"$host"}, client)') + { allValue: '.*' },
     p.queryVar('route', 'Маршрут', 'label_values(' + count + '{job="nginx-log", env=~"$env", host=~"$host", client=~"$client"}, route)') + { allValue: '.*' },
