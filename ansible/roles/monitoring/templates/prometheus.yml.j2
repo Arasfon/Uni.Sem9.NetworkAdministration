@@ -35,3 +35,9 @@ scrape_configs:
         labels:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'internal_(.*)'
+        target_label: __name__
+        replacement: 'nginx_${1}'
+        action: replace

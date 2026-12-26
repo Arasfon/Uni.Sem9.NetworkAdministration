@@ -194,6 +194,12 @@ The two targets have `env="lab"`; `layer` identifies the front or back, and `rol
 Until the internal NGINX exposes `http://127.0.0.1:7444/stub_status`, the back exporter
 is expected to report `nginx_up 0` even when Prometheus successfully scrapes it (`up 1`).
 
+The `nginx-log` scrape job renames `internal_*` metrics to `nginx_*` before ingestion.
+Once both log exporter namespaces are configured, query the same metric name for
+either layer, for example `nginx_http_response_count_total{layer="back"}`.
+The rule preserves all other labels, including `layer`, and leaves existing
+`nginx_*` metric names unchanged.
+
 ### Prometheus Alerts
 
 Alerting rules live in `ansible/roles/monitoring/files/nginx-alerts.yml` (deployed to `/etc/prometheus/rules/`). Open **Alerts** in the Prometheus UI while running a profile from `client-B`:

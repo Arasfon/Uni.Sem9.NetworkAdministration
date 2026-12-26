@@ -248,6 +248,28 @@
       loop_control:
         label: "{{ item.host }}{{ item.route }} -> {{ item.status }}"
 
+    - name: Read active Prometheus configuration
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/status/config
+        return_content: true
+      register: prometheus_config
+
+    - name: Assert internal metric names are normalized
+      vars:
+        nginx_log_scrape_config: >-
+          {{ (prometheus_config.json.data.yaml | from_yaml).scrape_configs
+             | selectattr('job_name', 'equalto', 'nginx-log') | first }}
+      ansible.builtin.assert:
+        that:
+          - >-
+            nginx_log_scrape_config.metric_relabel_configs
+            | selectattr('source_labels', 'equalto', ['__name__'])
+            | selectattr('regex', 'equalto', 'internal_(.*)')
+            | selectattr('target_label', 'equalto', '__name__')
+            | selectattr('replacement', 'equalto', 'nginx_${1}')
+            | selectattr('action', 'equalto', 'replace')
+            | list | length > 0
+
     - name: Check Prometheus loaded alerting rules
       ansible.builtin.uri:
         url: http://127.0.0.1:9090/api/v1/rules
