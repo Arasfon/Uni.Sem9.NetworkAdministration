@@ -2,7 +2,21 @@
 exporters_user: nginx
 exporters_group: nginx
 exporters_nginx_exporter_port: 9113
+exporters_nginx_back_exporter_port: 9114
+exporters_nginx_back_stub_status_port: 7444
 exporters_nginxlog_exporter_port: 4040
+
+exporters_nginx_exporter_instances:
+  - service: nginx-prometheus-exporter
+    layer: front
+    after: network-online.target nginx.service
+    stub_status_port: "{{ nginx_stub_status_port }}"
+    listen_port: "{{ exporters_nginx_exporter_port }}"
+  - service: nginx-prometheus-exporter-back
+    layer: back
+    after: network-online.target
+    stub_status_port: "{{ exporters_nginx_back_stub_status_port }}"
+    listen_port: "{{ exporters_nginx_back_exporter_port }}"
 
 exporters_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
 exporters_nginx_exporter_version: "1.5.4"

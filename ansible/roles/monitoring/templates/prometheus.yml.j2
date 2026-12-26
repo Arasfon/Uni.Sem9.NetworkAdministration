@@ -18,6 +18,15 @@ scrape_configs:
         labels:
           node: {{ monitoring_nginx_node | tojson }}
           role: {{ monitoring_nginx_role | tojson }}
+          layer: front
+          env: lab
+      - targets:
+          - "{{ monitoring_nginx_back_exporter_target }}"
+        labels:
+          node: {{ monitoring_nginx_node | tojson }}
+          role: nginx-back
+          layer: back
+          env: lab
 
   - job_name: nginx-log
     static_configs:

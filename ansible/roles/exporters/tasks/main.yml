@@ -34,7 +34,7 @@
     group: root
     mode: "0755"
   when: not exporters_nginx_exporter_bin.stat.exists
-  notify: Restart nginx-prometheus-exporter
+  notify: Restart nginx-prometheus-exporters
 
 - name: Remove temporary nginx-prometheus-exporter files
   ansible.builtin.file:
@@ -44,21 +44,29 @@
     - "/tmp/nginx-prometheus-exporter-{{ exporters_nginx_exporter_version }}.tar.gz"
     - /tmp/nginx-prometheus-exporter-extract
 
-- name: Deploy nginx-prometheus-exporter systemd unit
+- name: Deploy nginx-prometheus-exporter systemd units
   ansible.builtin.template:
     src: nginx-prometheus-exporter.service.j2
-    dest: /etc/systemd/system/nginx-prometheus-exporter.service
+    dest: "/etc/systemd/system/{{ exporters_nginx_instance.service }}.service"
     owner: root
     group: root
     mode: "0644"
-  notify: Restart nginx-prometheus-exporter
+  loop: "{{ exporters_nginx_exporter_instances }}"
+  loop_control:
+    loop_var: exporters_nginx_instance
+    label: "{{ exporters_nginx_instance.layer }}"
+  notify: Restart nginx-prometheus-exporters
 
-- name: Ensure nginx-prometheus-exporter service is enabled and running
+- name: Ensure nginx-prometheus-exporter services are enabled and running
   ansible.builtin.systemd_service:
-    name: nginx-prometheus-exporter
+    name: "{{ exporters_nginx_instance.service }}"
     enabled: true
     state: started
     daemon_reload: true
+  loop: "{{ exporters_nginx_exporter_instances }}"
+  loop_control:
+    loop_var: exporters_nginx_instance
+    label: "{{ exporters_nginx_instance.layer }}"
 
 - name: Check if prometheus-nginxlog-exporter is already installed
   ansible.builtin.stat:

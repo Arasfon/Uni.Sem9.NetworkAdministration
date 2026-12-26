@@ -32,6 +32,7 @@
           - ansible_facts.services['prometheus.service'].state == 'running'
           - ansible_facts.services['grafana-server.service'].state == 'running'
           - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
+          - ansible_facts.services['nginx-prometheus-exporter-back.service'].state == 'running'
           - ansible_facts.services['prometheus-nginxlog-exporter.service'].state == 'running'
 
     - name: Check nginx and exporters processes run as nginx:nginx
@@ -48,7 +49,10 @@
     - name: Assert exporters UID/GID is nginx:nginx
       ansible.builtin.assert:
         that:
-          - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/nginx-prometheus-exporter\\b')
+          - >-
+            ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/nginx-prometheus-exporter\\b[^\\n]*:9113\\b')
+          - >-
+            ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/nginx-prometheus-exporter\\b[^\\n]*:9114\\b')
           - ps_output.stdout is regex('nginx\\s+nginx\\s+/usr/local/bin/prometheus-nginxlog-exporter\\b')
 
     - name: Check stub_status endpoint on 127.0.0.1:7443
@@ -75,6 +79,29 @@
       ansible.builtin.assert:
         that:
           - "'nginx_up 1' in nginx_exporter_metrics.content"
+
+    - name: Check whether internal stub_status is reachable
+      ansible.builtin.uri:
+        url: http://127.0.0.1:7444/stub_status
+        return_content: true
+      register: nginx_back_stub_status
+      failed_when: false
+
+    - name: Check internal nginx-prometheus-exporter metrics
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9114/metrics
+        return_content: true
+      register: nginx_back_exporter_metrics
+      retries: 10
+      delay: 1
+      until: nginx_back_exporter_metrics.status == 200
+
+    - name: Assert internal exporter reports stub_status availability
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('nginx_up ' ~ (1 if nginx_back_stub_status.status == 200 else 0))
+            in nginx_back_exporter_metrics.content
 
     - name: Send HTTP probes through both lab virtual hosts
       ansible.builtin.uri:
@@ -192,16 +219,19 @@
       delay: 1
       until: prom_ready.status == 200
 
-    - name: Wait for Prometheus to scrape both exporters successfully
+    - name: Wait for Prometheus to scrape all three exporters and record both nginx_up metrics
       ansible.builtin.uri:
-        url: "http://127.0.0.1:9090/api/v1/query?query={{ prometheus_query | urlencode }}"
-      vars:
-        prometheus_query: 'up{job="{{ item }}"} == 1'
+        url: "http://127.0.0.1:9090/api/v1/query?query={{ item | urlencode }}"
       register: prometheus_up
       retries: 15
       delay: 2
       until: (prometheus_up.json | default({})).get('data', {}).get('result', []) | length > 0
-      loop: [nginx, nginx-log]
+      loop:
+        - 'up{job="nginx",env="lab",layer="front",role="nginx-front"} == 1'
+        - 'up{job="nginx",env="lab",layer="back",role="nginx-back"} == 1'
+        - 'up{job="nginx-log"} == 1'
+        - 'nginx_up{job="nginx",layer="front"} == 1'
+        - 'nginx_up{job="nginx",layer="back"} == {{ 1 if nginx_back_stub_status.status == 200 else 0 }}'
 
     - name: Wait for Prometheus to record each probe with all expected labels
       ansible.builtin.uri:
