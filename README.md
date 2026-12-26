@@ -13,6 +13,10 @@ NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGI
 
 ---
 
+### Grafana Dashboard
+
+![NGINX Dashboard](docs/images/GrafanaMetrics.png)
+
 ## 1. Prerequisites by Host OS
 
 > [!TIP]
@@ -389,6 +393,3 @@ cd ansible && molecule test
 - **Vagrant (Windows/macOS):** `cd infra/vagrant && vagrant destroy -f`
 
 See [INTEGRATION.md](INTEGRATION.md) for the exact route contract, acceptance checks, and branch provenance.
-### Grafana Dashboard
-
-![NGINX Dashboard](docs/images/GrafanaMetrics.png)
