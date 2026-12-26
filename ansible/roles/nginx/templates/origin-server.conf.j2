@@ -1,0 +1,8 @@
+proxy_hide_header X-Lab-Origin;
+{% if nginx_origin_role | default('nginx-front') == 'nginx-back' %}
+add_header X-Lab-Origin $origin always;
+# Python can sleep for up to five seconds. Let back generate the 504.
+proxy_read_timeout 2s;
+{% else %}
+proxy_read_timeout 5s;
+{% endif %}

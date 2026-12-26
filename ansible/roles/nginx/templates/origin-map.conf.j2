@@ -1,0 +1,16 @@
+# No upstream headers means this proxy generated the response.
+# An upstream response without a trusted marker remains unknown.
+map $upstream_header_time $unmarked_origin {
+    "" {{ nginx_origin_role | default('nginx-front') }};
+    "-" {{ nginx_origin_role | default('nginx-front') }};
+    default unknown;
+}
+
+map $upstream_http_x_lab_origin $origin {
+    "" $unmarked_origin;
+    python-api python-api;
+{% if nginx_origin_role | default('nginx-front') == 'nginx-front' %}
+    nginx-back nginx-back;
+{% endif %}
+    default unknown;
+}

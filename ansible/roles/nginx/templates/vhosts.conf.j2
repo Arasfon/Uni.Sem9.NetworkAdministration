@@ -1,11 +1,13 @@
+{% include 'default-server.conf.j2' %}
+
 {% for vhost in nginx_vhosts %}
 server {
-    listen 80{% if loop.first %} default_server{% endif %};
+    listen 80;
     server_name {{ vhost }};
 
     add_header X-Request-ID $lab_request_id always;
     proxy_hide_header X-Request-ID;
-    proxy_hide_header X-Lab-Origin;
+    {% include 'origin-server.conf.j2' %}
 
     set $route "unknown";
 
@@ -44,7 +46,7 @@ server {
     }
 
 {% endif %}
-    location /api {
+    location = /api {
         set $route "api";
         default_type application/json;
         if ($request_method !~ ^(GET|POST)$) {
@@ -64,7 +66,7 @@ server {
         return 200 '{"status":"authenticated"}\n';
     }
 
-    location /admin {
+    location = /admin {
         set $route "admin";
         default_type application/json;
         return 403 '{"error":"forbidden"}\n';
