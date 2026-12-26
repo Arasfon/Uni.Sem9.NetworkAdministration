@@ -12,6 +12,20 @@ http {
     default_type application/octet-stream;
     limit_req_zone $binary_remote_addr zone=limited_api:1m rate=1r/s;
 
+    # Bounded label values for Prometheus: any unknown host becomes "other".
+    map $host $vhost {
+        default   other;
+        app.lab   app.lab;
+        api.lab   api.lab;
+    }
+
+    # X-Lab-Client is a study role, not an identity: anything unknown -> "other".
+    map $http_x_lab_client $client_group {
+        default  other;
+        operator operator;
+        partner  partner;
+    }
+
     map $http_x_request_id $lab_request_id {
         default $request_id;
         "~^[A-Za-z0-9_-]{1,64}$" $http_x_request_id;
@@ -19,15 +33,15 @@ http {
 
     {% include 'origin-map.conf.j2' %}
 
-    # Structured log format consumed by prometheus-nginxlog-exporter.
-    # Normalized $route avoids high-cardinality Prometheus label explosion.
-    log_format lab_metrics '$remote_addr - $host "$route" $origin "$request_method $request_uri $server_protocol" '
-                           '$status $body_bytes_sent $request_time "$lab_request_id" "$http_user_agent"';
+    # Short log for prometheus-nginxlog-exporter: only bounded label values.
+    log_format lab_metrics '$vhost $route $client_group $origin $status $request_time';
 
     log_format lab_requests escape=json
         '{"timestamp":"$time_iso8601","request_id":"$lab_request_id",'
-        '"host":"$host","server":"$server_name","uri_path":"$uri","origin":"$origin",'
+        '"role":"front","host":"$host","server":"$server_name","uri_path":"$uri","origin":"$origin",'
+        '"client":"$client_group","route":"$route",'
         '"http_method":"$request_method","http_status":$status,"src":"$remote_addr",'
+        '"duration":$request_time,'
         '"upstream_addr":"$upstream_addr","upstream_status":"$upstream_status",'
         '"upstream_response_time":"$upstream_response_time"}';
 

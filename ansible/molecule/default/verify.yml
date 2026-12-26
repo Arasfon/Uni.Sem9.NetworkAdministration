@@ -4,12 +4,14 @@
   become: true
   vars:
     nginx_probe_requests:
-      - { host: app.lab, route: /health, status: 200 }
-      - { host: api.lab, route: /login, status: 401 }
-      - { host: app.lab, route: /admin, status: 403 }
-      - { host: app.lab, route: /missing, status: 404 }
-      - { host: api.lab, route: /fault, path: "/fault?code=500", status: 500 }
-      - { host: api.lab, route: /slow, path: "/slow?delay=0.1", status: 200 }
+      - { host: app.lab, route: ui, path: /, status: 200 }
+      - { host: app.lab, route: health, path: /health, status: 200, client: operator }
+      - { host: api.lab, route: api, path: /api, status: 200 }
+      - { host: api.lab, route: unknown, path: /login, status: 401 }
+      - { host: app.lab, route: admin, path: /admin, status: 403 }
+      - { host: app.lab, route: unknown, path: /missing, status: 404 }
+      - { host: api.lab, route: fault, path: "/fault?code=500", status: 500 }
+      - { host: api.lab, route: slow, path: "/slow?delay=0.1", status: 200 }
   tasks:
     - name: Validate nginx config syntax
       ansible.builtin.command:
@@ -81,6 +83,7 @@
         url: "http://127.0.0.1{{ item.path | default(item.route) }}"
         headers:
           Host: "{{ item.host }}"
+          X-Lab-Client: "{{ item.client | default('other') }}"
         status_code: "{{ item.status }}"
       loop: "{{ nginx_probe_requests }}"
       loop_control:
@@ -118,10 +121,12 @@
         that:
           - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
           - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
-          - "'route=\"/health\"' in nginxlog_exporter_metrics.content"
-          - "'method=\"GET\"' in nginxlog_exporter_metrics.content"
+          - "'route=\"health\"' in nginxlog_exporter_metrics.content"
+          - "'client=\"operator\"' in nginxlog_exporter_metrics.content"
+          - "'client=\"other\"' in nginxlog_exporter_metrics.content"
           - "'status=\"200\"' in nginxlog_exporter_metrics.content"
           - "'origin=\"nginx-front\"' in nginxlog_exporter_metrics.content"
+          - "'route=\"/health\"' not in nginxlog_exporter_metrics.content"
           - "'request_id=' not in nginxlog_exporter_metrics.content"
           - "'remote_addr=' not in nginxlog_exporter_metrics.content"
 
@@ -145,7 +150,7 @@
               ("/missing", 404, None),
           ]
           for path, status, supplied_id in cases:
-              headers = {"Host": "api.lab", "X-Lab-Origin": "spoofed"}
+              headers = {"Host": "api.lab", "X-Lab-Origin": "spoofed", "X-Lab-Client": "partner"}
               if supplied_id is not None:
                   headers["X-Request-ID"] = supplied_id
               try:
@@ -177,6 +182,10 @@
               assert event["uri_path"] == path.split("?")[0]
               assert event["http_method"] == "GET"
               assert event["src"] == "127.0.0.1"
+              assert event["role"] == "front"
+              assert event["client"] == "partner"
+              assert event["route"] in {"fault", "slow", "unknown"}
+              assert float(event["duration"]) >= 0
               if path.startswith(("/fault", "/slow")):
                   assert event["origin"] == "python-api"
                   assert event["upstream_addr"]
@@ -227,7 +236,8 @@
       vars:
         prometheus_query: >-
           nginx_http_response_count_total{job="nginx-log",host="{{ item.host }}",
-          route="{{ item.route }}",method="GET",status="{{ item.status }}"} > 0
+          route="{{ item.route }}",client="{{ item.client | default('other') }}",
+          status="{{ item.status }}"} > 0
       register: prometheus_probe
       retries: 15
       delay: 2
