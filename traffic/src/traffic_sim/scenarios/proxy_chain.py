@@ -18,11 +18,18 @@ class ProxyChainScenario:
             ("GET", api_host, "/api", 200, "nginx-front -> nginx-back -> Python API GET"),
             ("POST", api_host, "/api", 200, "nginx-front -> nginx-back -> Python API POST"),
             ("GET", api_host, "/fault?code=500", 500, "nginx-front -> nginx-back -> Python fault"),
+            ("GET", app_host, "/health", 200, "nginx-front health"),
+            ("GET", api_host, "/admin", 403, "nginx-front access denied"),
+            ("GET", api_host, "/fault?code=502", 502, "nginx-back -> Python fault"),
+            ("GET", api_host, "/slow?delay=0.3", 200, "nginx-back -> Python slow"),
+            ("GET", api_host, "/slow?delay=3", 504, "nginx-back timeout"),
+            ("GET", api_host, "/api-test", 404, "nginx-front exact route rejection"),
+            ("GET", api_host, "/admin-test", 404, "nginx-front exact route rejection"),
         )
         method, host, location, status, chain = patterns[self._counter % len(patterns)]
         self._counter += 1
         return PlannedRequest(
-            client="partner" if host == api_host else "operator",
+            client="partner" if host == api_host and location != "/admin" else "operator",
             method=method,
             virtual_host=host,
             location=location,

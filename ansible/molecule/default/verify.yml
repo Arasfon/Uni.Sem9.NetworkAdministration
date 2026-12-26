@@ -4,18 +4,26 @@
   become: true
   vars:
     nginx_probe_requests:
-      - { host: app.lab, route: ui, path: /, status: 200 }
+      - { host: app.lab, route: ui, path: /, status: 200, layer: back }
       - { host: app.lab, route: health, path: /health, status: 200, client: operator }
-      - { host: api.lab, route: api, path: /api, status: 200 }
-      - { host: api.lab, route: unknown, path: /login, status: 401 }
-      - { host: app.lab, route: admin, path: /admin, status: 403 }
-      - { host: app.lab, route: unknown, path: /missing, status: 404 }
-      - { host: api.lab, route: fault, path: "/fault?code=500", status: 500 }
-      - { host: api.lab, route: slow, path: "/slow?delay=0.1", status: 200 }
+      - { host: api.lab, route: unknown, path: /login, status: 401, client: other }
+      - { host: app.lab, route: unknown, path: /missing, status: 404, client: other, client_header: unclassified }
+      - { host: api.lab, route: api, path: /api, status: 200, layer: back }
+      - { host: api.lab, route: api, path: /api, status: 200, method: POST, layer: back }
+      - { host: api.lab, route: admin, path: /admin, status: 403 }
+      - { host: app.lab, route: unknown, path: /admin, status: 404 }
+      - { host: api.lab, route: unknown, path: /api-test, status: 404 }
+      - { host: api.lab, route: unknown, path: /admin-test, status: 404 }
+      - { host: unknown.lab, metric_host: other, route: unknown, path: /, status: 404 }
+      - { host: api.lab, route: fault, path: "/fault?code=500", status: 500, layer: back }
+      - { host: api.lab, route: fault, path: "/fault?code=502", status: 502, layer: back }
+      - { host: api.lab, route: slow, path: "/slow?delay=0.1", status: 200, layer: back }
+      - { host: api.lab, route: slow, path: "/slow?delay=3", status: 504, layer: back }
   tasks:
     - name: Validate nginx config syntax
       ansible.builtin.command:
-        cmd: nginx -t
+        cmd: nginx -t -c {{ item }}
+      loop: [/etc/nginx/nginx.conf, /etc/nginx/nginx-back.conf]
       changed_when: false
 
     - name: Validate Prometheus config syntax
@@ -30,11 +38,12 @@
       ansible.builtin.assert:
         that:
           - ansible_facts.services['nginx.service'].state == 'running'
+          - ansible_facts.services['nginx-back.service'].state == 'running'
+          - ansible_facts.services['nginx-prometheus-exporter-back.service'].state == 'running'
           - ansible_facts.services['lab-backend.service'].state == 'running'
           - ansible_facts.services['prometheus.service'].state == 'running'
           - ansible_facts.services['grafana-server.service'].state == 'running'
           - ansible_facts.services['nginx-prometheus-exporter.service'].state == 'running'
-          - ansible_facts.services['nginx-prometheus-exporter-back.service'].state == 'running'
           - ansible_facts.services['prometheus-nginxlog-exporter.service'].state == 'running'
 
     - name: Check nginx and exporters processes run as nginx:nginx
@@ -82,35 +91,13 @@
         that:
           - "'nginx_up 1' in nginx_exporter_metrics.content"
 
-    - name: Check whether internal stub_status is reachable
-      ansible.builtin.uri:
-        url: http://127.0.0.1:7444/stub_status
-        return_content: true
-      register: nginx_back_stub_status
-      failed_when: false
-
-    - name: Check internal nginx-prometheus-exporter metrics
-      ansible.builtin.uri:
-        url: http://127.0.0.1:9114/metrics
-        return_content: true
-      register: nginx_back_exporter_metrics
-      retries: 10
-      delay: 1
-      until: nginx_back_exporter_metrics.status == 200
-
-    - name: Assert internal exporter reports stub_status availability
-      ansible.builtin.assert:
-        that:
-          - >-
-            ('nginx_up ' ~ (1 if nginx_back_stub_status.status == 200 else 0))
-            in nginx_back_exporter_metrics.content
-
     - name: Send HTTP probes through both lab virtual hosts
       ansible.builtin.uri:
-        url: "http://127.0.0.1{{ item.path | default(item.route) }}"
+        url: "http://127.0.0.1{{ item.path }}"
+        method: "{{ item.method | default('GET') }}"
         headers:
           Host: "{{ item.host }}"
-          X-Lab-Client: "{{ item.client | default('other') }}"
+          X-Lab-Client: "{{ item.client_header | default(item.client | default('partner')) }}"
         status_code: "{{ item.status }}"
       loop: "{{ nginx_probe_requests }}"
       loop_control:
@@ -149,11 +136,15 @@
           - "'nginx_http_response_count_total' in nginxlog_exporter_metrics.content"
           - "'host=\"app.lab\"' in nginxlog_exporter_metrics.content"
           - "'route=\"health\"' in nginxlog_exporter_metrics.content"
+          - "'client=\"partner\"' in nginxlog_exporter_metrics.content"
           - "'client=\"operator\"' in nginxlog_exporter_metrics.content"
           - "'client=\"other\"' in nginxlog_exporter_metrics.content"
+          - "'route=\"/health\"' not in nginxlog_exporter_metrics.content"
+          - "'internal_http_response_count_total' in nginxlog_exporter_metrics.content"
+          - "'layer=\"back\"' in nginxlog_exporter_metrics.content"
+          - "'layer=\"front\"' in nginxlog_exporter_metrics.content"
           - "'status=\"200\"' in nginxlog_exporter_metrics.content"
           - "'origin=\"nginx-front\"' in nginxlog_exporter_metrics.content"
-          - "'route=\"/health\"' not in nginxlog_exporter_metrics.content"
           - "'request_id=' not in nginxlog_exporter_metrics.content"
           - "'remote_addr=' not in nginxlog_exporter_metrics.content"
 
@@ -209,13 +200,21 @@
               assert event["uri_path"] == path.split("?")[0]
               assert event["http_method"] == "GET"
               assert event["src"] == "127.0.0.1"
-              assert event["role"] == "front"
+              assert event["role"] == "nginx-front"
               assert event["client"] == "partner"
               assert event["route"] in {"fault", "slow", "unknown"}
               assert float(event["duration"]) >= 0
               if path.startswith(("/fault", "/slow")):
                   assert event["origin"] == "python-api"
-                  assert event["upstream_addr"]
+                  assert event["upstream_addr"].endswith(":8081")
+                  back_events = [json.loads(line) for line in
+                                 Path("/var/log/nginx/back-requests.json.log").read_text().splitlines()]
+                  back = [row for row in back_events if row["request_id"] == request_id]
+                  assert len(back) == 1 and back[0]["http_status"] == status
+                  assert back[0]["origin"] == "python-api"
+                  assert back[0]["role"] == "nginx-back"
+                  assert back[0]["client"] == "partner"
+                  assert back[0]["upstream_addr"].endswith(":8080")
                   assert event["upstream_status"] == str(status)
                   assert float(event["upstream_response_time"]) >= 0
                   for attempt in range(20):
@@ -246,7 +245,7 @@
       delay: 1
       until: prom_ready.status == 200
 
-    - name: Wait for Prometheus to scrape all three exporters and record both nginx_up metrics
+    - name: Wait for Prometheus to scrape all three exporters and both NGINX metrics
       ansible.builtin.uri:
         url: "http://127.0.0.1:9090/api/v1/query?query={{ item | urlencode }}"
       register: prometheus_up
@@ -256,18 +255,18 @@
       loop:
         - 'up{job="nginx",env="lab",layer="front",role="nginx-front"} == 1'
         - 'up{job="nginx",env="lab",layer="back",role="nginx-back"} == 1'
-        - 'up{job="nginx-log"} == 1'
+        - 'up{job="nginx-log",env="lab"} == 1'
         - 'nginx_up{job="nginx",layer="front"} == 1'
-        - 'nginx_up{job="nginx",layer="back"} == {{ 1 if nginx_back_stub_status.status == 200 else 0 }}'
+        - 'nginx_up{job="nginx",layer="back"} == 1'
 
     - name: Wait for Prometheus to record each probe with all expected labels
       ansible.builtin.uri:
         url: "http://127.0.0.1:9090/api/v1/query?query={{ prometheus_query | urlencode }}"
       vars:
         prometheus_query: >-
-          nginx_http_response_count_total{job="nginx-log",host="{{ item.host }}",
-          route="{{ item.route }}",client="{{ item.client | default('other') }}",
-          status="{{ item.status }}"} > 0
+          nginx_http_response_count_total{job="nginx-log",env="lab",layer="front",
+          host="{{ item.metric_host | default(item.host) }}",route="{{ item.route }}",
+          client="{{ item.client | default('partner') }}",status="{{ item.status }}"} > 0
       register: prometheus_probe
       retries: 15
       delay: 2
@@ -275,6 +274,37 @@
       loop: "{{ nginx_probe_requests }}"
       loop_control:
         label: "{{ item.host }}{{ item.route }} -> {{ item.status }}"
+
+    - name: Verify back metrics were renamed and preserve layer label
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:9090/api/v1/query?query={{ prometheus_query | urlencode }}"
+      vars:
+        prometheus_query: >-
+          nginx_http_response_count_total{env="lab",job="nginx-log",layer="back",
+          host="{{ item.host }}",route="{{ item.route }}",client="partner",
+          status="{{ item.status }}"} > 0
+      register: back_probe
+      retries: 15
+      delay: 2
+      until: (back_probe.json | default({})).get('data', {}).get('result', []) | length > 0
+      loop: "{{ nginx_probe_requests | selectattr('layer', 'defined') | list }}"
+
+    - name: Check both NGINX stub exporters report healthy instances
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ item }}/metrics"
+        return_content: true
+      register: stub_metric
+      retries: 10
+      delay: 1
+      until: "'nginx_up 1' in stub_metric.content"
+      loop: [9113, 9114]
+
+    - name: Verify internal stub_status endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:7444/stub_status
+        return_content: true
+      register: nginx_back_stub_status
+      failed_when: "'Active connections:' not in nginx_back_stub_status.content"
 
     - name: Read active Prometheus configuration
       ansible.builtin.uri:
@@ -291,12 +321,45 @@
         that:
           - >-
             nginx_log_scrape_config.metric_relabel_configs
+            | selectattr('source_labels', 'defined')
             | selectattr('source_labels', 'equalto', ['__name__'])
             | selectattr('regex', 'equalto', 'internal_(.*)')
             | selectattr('target_label', 'equalto', '__name__')
             | selectattr('replacement', 'equalto', 'nginx_${1}')
             | selectattr('action', 'equalto', 'replace')
             | list | length > 0
+
+    - name: Check log files are readable as exporter user
+      ansible.builtin.command:
+        argv: [runuser, -u, nginx, --, test, -r, "{{ item }}"]
+      changed_when: false
+      loop: [/var/log/nginx/access.log, /var/log/nginx/back-access.log]
+
+    - name: Verify front remains available when back is stopped
+      block:
+        - name: Stop only back NGINX
+          ansible.builtin.systemd_service:
+            name: nginx-back
+            state: stopped
+        - name: Probe local liveness and failed upstream
+          ansible.builtin.uri:
+            url: "http://127.0.0.1{{ item.path }}"
+            headers:
+              Host: "{{ item.host }}"
+              X-Request-ID: "{{ item.id }}"
+            status_code: "{{ item.status }}"
+          loop:
+            - { path: /health, host: app.lab, status: 200, id: front-stays-up }
+            - { path: /api, host: api.lab, status: 502, id: back-stopped }
+        - name: Check origin on front-generated 502
+          ansible.builtin.command:
+            argv: [python3, -c, "import json; from pathlib import Path; rows = [json.loads(x) for x in Path('/var/log/nginx/requests.json.log').read_text().splitlines()]; assert any(r['request_id'] == 'back-stopped' and r['origin'] == 'nginx-front' and r['http_status'] == 502 for r in rows)"]
+          changed_when: false
+      always:
+        - name: Restore back NGINX
+          ansible.builtin.systemd_service:
+            name: nginx-back
+            state: started
 
     - name: Check Prometheus loaded alerting rules
       ansible.builtin.uri:

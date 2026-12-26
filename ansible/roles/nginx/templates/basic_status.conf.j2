@@ -1,5 +1,5 @@
 server {
-    listen 127.0.0.1:{{ nginx_stub_status_port }};
+    listen 127.0.0.1:{{ nginx_instance.stub_status_port }};
     server_name localhost;
 
     access_log off;

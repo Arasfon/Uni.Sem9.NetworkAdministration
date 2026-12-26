@@ -25,6 +25,7 @@ class RequestEvent:
     error: str | None = None
     timestamp: str = ""
     retry_after: str | None = None
+    target: str = ""
 
     def __post_init__(self) -> None:
         if not self.timestamp:

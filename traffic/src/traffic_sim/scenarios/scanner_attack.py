@@ -20,6 +20,8 @@ class ScannerAttackScenario:
             ("/missing", 404, "Scanner enumerating nonexistent path"),
         ]
         location, status, purpose = probes[self._counter % len(probes)]
+        if location == "/admin" and host != allowed_hosts[-1]:
+            status = 404
         self._counter += 1
         return PlannedRequest(
             method="GET",

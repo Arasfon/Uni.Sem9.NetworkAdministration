@@ -2,33 +2,31 @@ listen {
   address = "127.0.0.1"
   port = {{ exporters_nginxlog_exporter_port }}
 }
-
-namespace "nginx" {
+{% for namespace, layer, path in [('nginx','front','/var/log/nginx/access.log'), ('internal','back','/var/log/nginx/back-access.log')] %}
+namespace "{{ namespace }}" {
   format = "$vhost $route $client_group $origin $status $request_time"
-
-  source {
-    files = [
-      "/var/log/nginx/access.log"
-    ]
+  labels {
+    layer = "{{ layer }}"
   }
-
+  source {
+    files = ["{{ path }}"]
+  }
+  histogram_buckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
   relabel "host" {
     from = "vhost"
     whitelist = ["app.lab", "api.lab", "other"]
   }
-
   relabel "route" {
     from = "route"
     whitelist = ["ui", "health", "api", "admin", "fault", "slow", "unknown", "other"]
   }
-
   relabel "client" {
     from = "client_group"
     whitelist = ["operator", "partner", "other"]
   }
-
   relabel "origin" {
     from = "origin"
-    whitelist = ["python-api", "nginx-back", "nginx-front", "unknown"]
+    whitelist = ["nginx-front", "nginx-back", "python-api", "unknown"]
   }
 }
+{% endfor %}

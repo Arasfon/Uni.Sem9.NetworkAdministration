@@ -31,8 +31,11 @@ async def test_client_matches_jsonl(tmp_path, scenario_type, roles):
             planned = scenario.next_request(["app.lab", "api.lab"])
             assert planned.client == role
             planned.headers["x-lab-client"] = "stale"
+            planned.headers["x-request-id"] = "stale"
+            planned.headers["host"] = "stale.lab"
             logger.emit(await http.send(scenario.name, planned))
 
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert [row["client"] for row in rows] == roles
+    assert all(row["target"] == "http://server-a" + row["location"] for row in rows)
     assert seen == [(row["request_id"], row["client"]) for row in rows]

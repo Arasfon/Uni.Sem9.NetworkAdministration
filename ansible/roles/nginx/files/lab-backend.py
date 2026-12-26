@@ -26,12 +26,18 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         self.send_header("X-Lab-Origin", "python-api")
         super().end_headers()
 
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        # The standard handler's unsupported-method errors must also be correlated.
+        self.close_connection = True
+        self._send_json(code, {"error": "http_error", "status": code})
+
     def _send_json(self, status: int, payload: dict[str, object]) -> None:
-        supplied_id = self.headers.get("X-Request-ID", "")
+        headers = getattr(self, "headers", {})
+        supplied_id = headers.get("X-Request-ID", "")
         request_id = (
             supplied_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", supplied_id) else uuid4().hex
         )
-        supplied_client = self.headers.get("X-Lab-Client", "")
+        supplied_client = headers.get("X-Lab-Client", "")
         client = supplied_client if supplied_client in ALLOWED_CLIENTS else "other"
         body = (json.dumps(payload) + "\n").encode("utf-8")
         # stdout is captured by systemd; flush each event for live journal inspection.
@@ -40,9 +46,10 @@ class LabBackendHandler(BaseHTTPRequestHandler):
                 {
                     "timestamp": time.time(),
                     "request_id": request_id,
-                    "host": self.headers.get("Host", ""),
+                    "host": headers.get("Host", ""),
                     "server": "lab-backend",
-                    "uri_path": urlsplit(self.path).path,
+                    "role": "python-api",
+                    "uri_path": getattr(self, "path", "").split("?", 1)[0],
                     "http_method": self.command,
                     "client": client,
                     "origin": "python-api",
@@ -58,7 +65,12 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # Back NGINX can close the connection after its 2s deadline.
+                pass
 
     def _send_api(
         self,
@@ -89,8 +101,12 @@ class LabBackendHandler(BaseHTTPRequestHandler):
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            content_length = 0
-        raw_body = self.rfile.read(max(0, min(content_length, MAX_BODY_BYTES)))
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        if not 0 <= content_length <= MAX_BODY_BYTES:
+            self._send_json(413, {"error": "body_too_large"})
+            return
+        raw_body = self.rfile.read(content_length)
         payload: object = None
         if raw_body:
             try:

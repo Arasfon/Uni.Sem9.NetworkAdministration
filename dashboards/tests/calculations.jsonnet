@@ -9,10 +9,12 @@ local expression(id) = std.foldl(
   tests: [
     { name: test.name, interval: '1m',
       input_series: [
-        { series: 'nginx_http_response_count_total{job="nginx-log",env="lab",host="api.lab",route="api",client="partner",status="' + entry[0] + '"}',
+        { series: 'nginx_http_response_count_total{job="nginx-log",env="lab",host="api.lab",route="api",client="partner",layer="front",status="' + entry[0] + '"}',
           values: '0+' + std.toString(entry[1]) + 'x5' }
         for entry in [['200', test.success], ['400', test.errors], ['500', test.errors]] if entry[1] != null
-      ],
+      ] + (if test.success != null && test.success > 0 then [
+        { series: 'nginx_http_response_count_total{job="nginx-log",env="lab",host="api.lab",route="api",client="partner",layer="back",status="500"}', values: '0+100x5' },
+      ] else []),
       promql_expr_test: [
         { expr: expression(check.id), eval_time: '5m',
           exp_samples: if test.percent == null then [] else [{ labels: check.labels, value: test.percent }] }

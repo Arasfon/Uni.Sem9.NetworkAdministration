@@ -1,0 +1,17 @@
+/var/log/nginx/*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 {{ nginx_user }} {{ nginx_group }}
+    sharedscripts
+    postrotate
+{% for instance in nginx_instances.values() %}
+        if [ -s {{ instance.pid_file }} ]; then
+            kill -USR1 "$(cat {{ instance.pid_file }})" 2>/dev/null || true
+        fi
+{% endfor %}
+    endscript
+}

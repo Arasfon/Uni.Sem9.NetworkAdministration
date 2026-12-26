@@ -2,7 +2,7 @@
 {
   datasource:: {
     type: 'prometheus',
-    uid: 'prometheus',
+    uid: '${prom}',
   },
 
   noSampleMappings:: [

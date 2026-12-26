@@ -10,6 +10,8 @@ scrape_configs:
     static_configs:
       - targets:
           - "127.0.0.1:{{ monitoring_prometheus_port }}"
+        labels:
+          env: lab
 
   - job_name: nginx
     static_configs:
@@ -34,7 +36,6 @@ scrape_configs:
           - "{{ monitoring_nginxlog_exporter_target }}"
         labels:
           node: {{ monitoring_nginx_node | tojson }}
-          role: {{ monitoring_nginx_role | tojson }}
           env: lab
     metric_relabel_configs:
       - source_labels: [__name__]
@@ -42,3 +43,7 @@ scrape_configs:
         target_label: __name__
         replacement: 'nginx_${1}'
         action: replace
+
+      # The short metric log intentionally omits the HTTP method.
+      - regex: method
+        action: labeldrop

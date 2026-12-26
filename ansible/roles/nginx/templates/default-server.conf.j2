@@ -1,8 +1,8 @@
 server {
-    listen 80 default_server;
+    listen {{ nginx_instance.listen }} default_server;
     server_name _;
-
     add_header X-Request-ID $lab_request_id always;
+{% include 'origin-server.conf.j2' %}
     set $route "unknown";
     default_type application/json;
     return 404 '{"error":"unknown_host"}\n';

@@ -1,0 +1,15 @@
+[Unit]
+Description=NGINX internal backend instance
+After=network.target
+
+[Service]
+Type=forking
+PIDFile={{ nginx_instances.back.pid_file }}
+ExecStartPre=/usr/sbin/nginx -t -c {{ nginx_instances.back.config }}
+ExecStart=/usr/sbin/nginx -c {{ nginx_instances.back.config }}
+ExecReload=/usr/sbin/nginx -c {{ nginx_instances.back.config }} -s reload
+ExecStop=/usr/sbin/nginx -c {{ nginx_instances.back.config }} -s quit
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

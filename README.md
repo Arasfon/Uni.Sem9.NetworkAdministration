@@ -1,6 +1,6 @@
 # Uni.Sem9.NetworkAdministration
 
-NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGINX exporters (`nginx-prometheus-exporter` and `prometheus-nginxlog-exporter`), Jsonnet dashboards, and a modular Python HTTP traffic simulator.
+NGINX monitoring lab (`server-A` + `client-B`) with Prometheus, Grafana, two NGINX instances, two stub exporters and a shared log exporter, Jsonnet dashboards, and a modular Python HTTP traffic simulator.
 
 ## Repository Layout
 
@@ -161,7 +161,7 @@ make ssh HOST=a CMD='uptime' # Run a one-off command
 ### Verify `server-A` internals
 
 ```bash
-# NGINX and all three exporter processes must run as nginx:nginx
+# NGINX workers and all exporters must run as nginx:nginx
 make ssh HOST=a CMD='ps -eo user,group,comm | grep -E "nginx|exporter"'
 
 # Local metrics & stub_status endpoints
@@ -179,26 +179,23 @@ Replace `192.168.150.10` with your `server-A` IP if using custom/manual VMs.
 
 | Service | Address / Port | Scope | Notes |
 |---|---|---|---|
-| **NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | `app.lab/` serves the lab HTML page; routes also include `/health`, `/api`, `/login`, `/admin`, `/missing`, `/fault`, and `/slow` |
-| **NGINX `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
-| **`nginx-prometheus-exporter`** (front) | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Uses port 7443; `job="nginx", layer="front"` |
-| **`nginx-prometheus-exporter-back`** | `http://127.0.0.1:9114/metrics` | `server-A` localhost only | Uses port 7444; `job="nginx", layer="back"` |
+| **Front NGINX** (`app.lab`, `api.lab`) | `http://192.168.150.10:80` | Lab network / host | Exact routes; see integration guide below |
+| **Front `stub_status`** | `http://127.0.0.1:7443/stub_status` | `server-A` localhost only | Scraped by `nginx-prometheus-exporter` |
+| **Front stub exporter** | `http://127.0.0.1:9113/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx"`) |
+| **Back NGINX** | `http://127.0.0.1:8081` | server-A localhost only | HTML and Python proxy |
+| **Python** | `http://127.0.0.1:8080` | server-A localhost only | API |
+| **Back stub_status** | `http://127.0.0.1:7444/stub_status` | server-A localhost only | Back NGINX |
+| **Back stub exporter** | `http://127.0.0.1:9114/metrics` | server-A localhost only | job=nginx, layer=back |
 | **`prometheus-nginxlog-exporter`** | `http://127.0.0.1:4040/metrics` | `server-A` localhost only | Scraped by Prometheus (`job="nginx-log"`) |
 | **Prometheus UI** | `http://192.168.150.10:9090` | Open in browser | Check **Status -> Targets**: both `nginx` targets and the `nginx-log` target should be **`UP`** |
 | **Grafana UI** | `http://192.168.150.10:3000` | Open in browser | Admin: **`admin` / `admin`**, read-only: **`viewer` / `viewer-lab`** |
 
-The front and back exporters share the installed binary but run as separate systemd services.
-In Prometheus, query `up{job="nginx"}` to check both exporter targets and
-`nginx_up{job="nginx"}` to check whether each exporter can read its NGINX status endpoint.
-The two targets have `env="lab"`; `layer` identifies the front or back, and `role` is retained for existing dashboards.
-Until the internal NGINX exposes `http://127.0.0.1:7444/stub_status`, the back exporter
-is expected to report `nginx_up 0` even when Prometheus successfully scrapes it (`up 1`).
-
-The `nginx-log` scrape job renames `internal_*` metrics to `nginx_*` before ingestion.
-Once both log exporter namespaces are configured, query the same metric name for
-either layer, for example `nginx_http_response_count_total{layer="back"}`.
-The rule preserves all other labels, including `layer`, and leaves existing
-`nginx_*` metric names unchanged.
+The two stub exporters use the same binary in separate services. Query
+`up{job="nginx"}` for scrape health and `nginx_up{job="nginx"}` for NGINX health.
+Both NGINX status endpoints should be available on a healthy deployed stack.
+The log exporter renames `internal_*` metrics to `nginx_*` before ingestion,
+preserving the `layer` label. Query `nginx_http_response_count_total{layer="back"}`
+for the internal proxy.
 
 ### Prometheus Alerts
 
@@ -219,19 +216,18 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 
 ### Grafana Notes
 
-- The dashboard pairs 4xx/5xx counts with percentages and uses matching route/client denominators.
-- Traffic without errors shows `0%`; no traffic or missing metrics show `Нет выборки`. Latencies use milliseconds.
+- The dashboard pairs 4xx/5xx counts with percentages for the selected period. Latencies use milliseconds. No errors with traffic shows 0%; no traffic or missing metrics show `Нет выборки`.
 - Calculation tests: `jsonnet -J dashboards/lib dashboards/tests/calculations.jsonnet > /tmp/dashboard-tests.json`, then `promtool test rules /tmp/dashboard-tests.json`.
 
-- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and the unified dashboard (`NGINX Unified Dashboard`, uid `nginx-overview`) are auto-provisioned in the **NGINX** folder.
+- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and the unified dashboard (`NGINX Unified Dashboard`, three sections) are auto-provisioned in the **NGINX** folder.
 - Accounts and permissions (`ansible/roles/monitoring/defaults/main.yml`):
   - `admin` (Admin) — full access; can edit dashboards and datasources.
   - `viewer` (Viewer) — can open dashboards and Explore, but cannot save or create anything (the API returns `403`).
   - Self sign-up and anonymous access are disabled; new users get the `Viewer` role by default.
   - Override passwords at deploy time: `make deploy` → `ansible-playbook ... -e monitoring_grafana_admin_password=S3cret -e monitoring_grafana_viewer_password=S3cret2`. The admin password is applied only on Grafana's first start; on an existing install change it in the UI or with `sudo grafana cli admin reset-admin-password <new>`.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
-- In **NGINX HTTP Diagnostics**, select the virtual host, route and HTTP status. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
-- Select HTTP status **502** in **NGINX HTTP Diagnostics** and compare **Responses by Origin** with **5xx Errors by Origin**. For Python API responses, check the application journal. For NGINX responses, check the upstream connection in the Nginx error log.
+- In **NGINX Unified Dashboard**, select the environment, host, client and route. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
+- Compare 502 by origin with the 5xx rate in **NGINX Unified Dashboard**. For `python-api`, check the application journal. For `nginx-front`, check the upstream connection in the Nginx error log.
 
 ---
 
@@ -290,13 +286,13 @@ Included profiles in `/opt/traffic-simulator/profiles/`:
 - `attack.yaml` (~50 s) — `auth-failure` (`401`/`403`) followed by `scanner-attack` (`404`/`403`)
 - `demo_full.yaml` (~2.5 min) — baseline -> client errors -> scanner attack -> 5xx backend outage -> latency spike -> recovery
 
-Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/access.log` on `server-A`.
+Each request sends an `X-Request-ID` header that is logged to both `--jsonl` and `/var/log/nginx/requests.json.log` on `server-A`.
 
 Run `traffic-simulator rate-limit /opt/traffic-simulator/profiles/normal.yaml --jsonl ~/limited.jsonl`
 on client-B to call `api.lab/limited`. Nginx accepts one request per second per client IP.
 The client logs the 429 response, waits for `Retry-After`, then retries once.
 On a fresh deployment, wait for one Prometheus scrape after the first run, then run the demo again.
-In Grafana's **NGINX HTTP Diagnostics**, select host `api.lab` and route `/limited` to see the response counts.
+In Grafana select host `api.lab` and route `unknown` to see optional /limited traffic. The detailed log retains the exact URI.
 
 > [!NOTE]
 > If `server-A` uses a non-default IP, copy a profile to `~/my_profile.yaml`, update `target.base_url` and `target.allowlist`, and pass it to `traffic-simulator run`.
@@ -318,7 +314,7 @@ uv run python -m traffic_sim.report demo_run.jsonl report.csv
 
 Nginx preserves a valid `X-Request-ID` (1–64 letters, digits, underscores or
 hyphens), or generates one when absent or invalid. It forwards the ID to
-Python for `/fault` and `/slow`, and returns exactly one `X-Request-ID` header
+back NGINX and then Python for `/api`, `/fault` and `/slow`, and returns exactly one `X-Request-ID` header
 to the client, including on 4xx/5xx responses.
 
 Nginx writes `/var/log/nginx/requests.json.log` with the ID, `host`, `server`,
@@ -338,19 +334,19 @@ After deploying the nginx role, run on server-A:
 ```bash
 curl -i -H 'Host: api.lab' -H 'X-Request-ID: demo-500' \
   'http://127.0.0.1/fault?code=500'
-sudo grep demo-500 /var/log/nginx/requests.json.log
+sudo grep demo-500 /var/log/nginx/{requests,back-requests}.json.log
 journalctl -u lab-backend --since '5 minutes ago' -o cat | grep demo-500
 ```
 
-The response and both log entries must share `demo-500` and status `500`;
-the nginx event also identifies the Python upstream. Repeat without the
+The response and all three log entries must share `demo-500` and status `500`;
+the front log identifies the back NGINX upstream; back identifies Python. Repeat without the
 ID header to see a generated ID. Direct backend access on port 8080 also
 supports ID validation and generation.
 
 Python HTTP tests: `cd traffic && uv run pytest tests/test_backend_logging.py`.
 `make molecule` additionally checks nginx/backend correlation for supplied,
 missing and invalid IDs, including a local nginx 404 response.
-Collecting these JSON events into Grafana is a separate change.
+The bounded metrics log is collected in Grafana; detailed JSON remains available for request correlation.
 
 ### With `make` (Linux / WSL2 / macOS)
 
@@ -391,3 +387,5 @@ cd ansible && molecule test
 
 - **OpenTofu (Linux):** `make down` (or `tofu -chdir=infra destroy`)
 - **Vagrant (Windows/macOS):** `cd infra/vagrant && vagrant destroy -f`
+
+See [INTEGRATION.md](INTEGRATION.md) for the exact route contract, acceptance checks, and branch provenance.
