@@ -5,7 +5,7 @@ local timeSum = 'nginx_http_response_time_seconds_sum';
 local timeCount = 'nginx_http_response_time_seconds_count';
 local histBucket = 'nginx_http_response_time_seconds_hist_bucket';
 
-local baseFilter = 'job="nginx-log", host=~"$host", route=~"$route"';
+local baseFilter = 'job="nginx-log", env=~"$env", host=~"$host", route=~"$route", client=~"$client"';
 local allRate = 'sum(rate(' + count + '{' + baseFilter + '}[$__rate_interval]))';
 local allRange = 'sum(increase(' + count + '{' + baseFilter + '}[$__range]))';
 
@@ -16,7 +16,7 @@ local statusRangeRatio(pattern) =
   '100 * (sum(increase(' + count + '{' + baseFilter + ', status=~"' + pattern + '"}[$__range])) or vector(0)) / (' + allRange + ' > 0)';
 
 local routeTableExpr =
-  local raw = 'round(sum by (host, route, method, origin, status) (increase(' + count + '{' + baseFilter + '}[$__range]))) > 0';
+  local raw = 'round(sum by (host, route, client, origin, status) (increase(' + count + '{' + baseFilter + '}[$__range]))) > 0';
   local withPath =
     'label_replace(' +
     'label_replace(' +
@@ -46,8 +46,10 @@ p.dashboard(
   title='NGINX Unified Dashboard',
   tags=['nginx', 'overview', 'unified'],
   templating=[
-    p.queryVar('host', 'Хост', 'label_values(' + count + '{job="nginx-log"}, host)') + { allValue: '.*' },
-    p.queryVar('route', 'Маршрут', 'label_values(' + count + '{job="nginx-log", host=~"$host"}, route)') + { allValue: '.*' },
+    p.queryVar('env', 'Контур', 'label_values(' + count + '{job="nginx-log"}, env)') + { allValue: '.*' },
+    p.queryVar('host', 'Хост', 'label_values(' + count + '{job="nginx-log", env=~"$env"}, host)') + { allValue: '.*' },
+    p.queryVar('client', 'Клиент', 'label_values(' + count + '{job="nginx-log", env=~"$env", host=~"$host"}, client)') + { allValue: '.*' },
+    p.queryVar('route', 'Маршрут', 'label_values(' + count + '{job="nginx-log", env=~"$env", host=~"$host", client=~"$client"}, route)') + { allValue: '.*' },
   ],
   panels=[
     // ===== Экран 1: Текущее состояние и локализация проблемы =====
@@ -141,11 +143,12 @@ p.dashboard(
           Time: true,
           origin: true,
           origin_status: true,
+          method: true,
         },
         indexByName: {
           host: 0,
           route: 1,
-          method: 2,
+          client: 2,
           path: 3,
           status: 4,
           hint: 5,
@@ -154,7 +157,7 @@ p.dashboard(
         renameByName: {
           host: 'Хост',
           route: 'Маршрут',
-          method: 'Метод',
+          client: 'Клиент',
           path: 'Путь до источника ответа',
           status: 'HTTP',
           hint: 'Где проверять',
@@ -253,12 +256,12 @@ p.dashboard(
     ),
     p.barGaugePanel(
       id=18,
-      title='Ошибки 4xx · доля по маршруту',
-      expr='100 * (sum by (route) (increase(' + count + '{' + baseFilter + ', status=~"4.."}[$__range])) or (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) * 0)) / (sum by (route) (increase(' + count + '{' + baseFilter + '}[$__range])) > 0)',
-      legendFormat='{{route}}',
+      title='Ошибки 4xx · доля по группам клиентов',
+      expr='100 * (sum by (client) (increase(' + count + '{' + baseFilter + ', status=~"4.."}[$__range])) or (sum by (client) (increase(' + count + '{' + baseFilter + '}[$__range])) * 0)) / (sum by (client) (increase(' + count + '{' + baseFilter + '}[$__range])) > 0)',
+      legendFormat='{{client}}',
       gridPos={ h: 8, w: 8, x: 16, y: 34 },
       thresholds=p.warnRatioThresholds,
-      description='Процент ответов 4xx внутри каждого маршрута за выбранный период (метрика client появится после обновления формата лога).',
+      description='Процент ответов 4xx внутри каждой группы клиентов (X-Lab-Client: operator / partner / other) за выбранный период.',
     ),
     p.multiTimeseriesPanel(
       id=19,

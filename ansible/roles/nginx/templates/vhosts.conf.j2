@@ -1,17 +1,19 @@
+{% include 'default-server.conf.j2' %}
+
 {% for vhost in nginx_vhosts %}
 server {
-    listen 80{% if loop.first %} default_server{% endif %};
+    listen 80;
     server_name {{ vhost }};
 
     add_header X-Request-ID $lab_request_id always;
     proxy_hide_header X-Request-ID;
-    proxy_hide_header X-Lab-Origin;
+    {% include 'origin-server.conf.j2' %}
 
     set $route "unknown";
 
     location = / {
-        set $route "/";
         {% if vhost == 'app.lab' %}
+        set $route "ui";
         root {{ nginx_web_root }};
         try_files /index.html =404;
         {% else %}
@@ -21,14 +23,13 @@ server {
     }
 
     location = /health {
-        set $route "/health";
+        set $route "health";
         default_type application/json;
         return 200 '{"status":"ok","host":"{{ vhost }}"}\n';
     }
 
 {% if vhost == 'api.lab' %}
     location = /limited {
-        set $route "/limited";
         limit_req zone=limited_api;
         limit_req_status 429;
         error_page 429 = @rate_limited;
@@ -45,8 +46,8 @@ server {
     }
 
 {% endif %}
-    location /api {
-        set $route "/api";
+    location = /api {
+        set $route "api";
         default_type application/json;
         if ($request_method !~ ^(GET|POST)$) {
             return 405 '{"error":"method_not_allowed"}\n';
@@ -58,7 +59,6 @@ server {
     }
 
     location = /login {
-        set $route "/login";
         default_type application/json;
         if ($http_authorization != "Bearer valid-token") {
             return 401 '{"error":"unauthorized"}\n';
@@ -66,34 +66,32 @@ server {
         return 200 '{"status":"authenticated"}\n';
     }
 
-    location /admin {
-        set $route "/admin";
+    location = /admin {
+        set $route "admin";
         default_type application/json;
         return 403 '{"error":"forbidden"}\n';
     }
 
     location = /missing {
-        set $route "/missing";
         default_type application/json;
         return 404 '{"error":"not_found"}\n';
     }
 
     location = /fault {
-        set $route "/fault";
+        set $route "fault";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/fault;
         proxy_set_header Host $host;
         proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location = /slow {
-        set $route "/slow";
+        set $route "slow";
         proxy_pass http://127.0.0.1:{{ nginx_backend_port }}/slow;
         proxy_set_header Host $host;
         proxy_set_header X-Request-ID $lab_request_id;
     }
 
     location / {
-        set $route "unknown";
         default_type application/json;
         return 404 '{"error":"unknown_route"}\n';
     }
