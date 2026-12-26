@@ -17,19 +17,7 @@ http {
         "~^[A-Za-z0-9_-]{1,64}$" $http_x_request_id;
     }
 
-    # A connection failure has no upstream headers. An unmarked HTTP response does.
-    map $upstream_header_time $unmarked_origin {
-        "" nginx-front;
-        "-" nginx-front;
-        default unknown;
-    }
-
-    map $upstream_http_x_lab_origin $origin {
-        "" $unmarked_origin;
-        python-api python-api;
-        nginx-back nginx-back;
-        default unknown;
-    }
+    {% include 'origin-map.conf.j2' %}
 
     # Structured log format consumed by prometheus-nginxlog-exporter.
     # Normalized $route avoids high-cardinality Prometheus label explosion.
