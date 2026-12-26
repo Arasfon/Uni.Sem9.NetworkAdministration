@@ -219,7 +219,11 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
 
 ### Grafana Notes
 
-- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and all 3 dashboards (`NGINX Overview (RED)`, `NGINX HTTP Diagnostics`, `NGINX Security & Anomalies`) are auto-provisioned in the **NGINX** folder.
+- The dashboard pairs 4xx/5xx counts with percentages and uses matching route/client denominators.
+- Traffic without errors shows `0%`; no traffic or missing metrics show `Нет выборки`. Latencies use milliseconds.
+- Calculation tests: `jsonnet -J dashboards/lib dashboards/tests/calculations.jsonnet > /tmp/dashboard-tests.json`, then `promtool test rules /tmp/dashboard-tests.json`.
+
+- The **Prometheus** datasource (`uid: prometheus`, `http://127.0.0.1:9090`) and the unified dashboard (`NGINX Unified Dashboard`, uid `nginx-overview`) are auto-provisioned in the **NGINX** folder.
 - Accounts and permissions (`ansible/roles/monitoring/defaults/main.yml`):
   - `admin` (Admin) — full access; can edit dashboards and datasources.
   - `viewer` (Viewer) — can open dashboards and Explore, but cannot save or create anything (the API returns `403`).
@@ -227,7 +231,7 @@ make ssh HOST=a CMD='curl -fsS http://127.0.0.1:9090/api/v1/alerts'
   - Override passwords at deploy time: `make deploy` → `ansible-playbook ... -e monitoring_grafana_admin_password=S3cret -e monitoring_grafana_viewer_password=S3cret2`. The admin password is applied only on Grafana's first start; on an existing install change it in the UI or with `sudo grafana cli admin reset-admin-password <new>`.
 - You can also inspect metrics directly via **Explore** (select `Prometheus` datasource) or export/import the compiled JSON files from `dashboards/generated/*.json`.
 - In **NGINX HTTP Diagnostics**, select the virtual host, route and HTTP status. The request and error tables show estimated counts for the selected dashboard time range. To investigate an individual request, look up its `X-Request-ID` in the server access log.
-- Select HTTP status **502** in **NGINX HTTP Diagnostics** and compare **Responses by Origin** with **5xx Errors by Origin**. For `python-api`, check the application journal. For `nginx-front`, check the upstream connection in the Nginx error log.
+- Select HTTP status **502** in **NGINX HTTP Diagnostics** and compare **Responses by Origin** with **5xx Errors by Origin**. For Python API responses, check the application journal. For NGINX responses, check the upstream connection in the Nginx error log.
 
 ---
 
